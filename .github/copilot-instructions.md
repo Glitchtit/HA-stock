@@ -37,13 +37,12 @@ All frontend commands run from `stock/frontend/`:
 npm install        # install dependencies
 npm run dev        # dev server
 npm run build      # production build to dist/
+npm test           # unit tests for the pure helpers in src/*.js (node --test)
 ```
-
-There is no test suite, linter, or formatter configured.
 
 ## Key Conventions
 
-- **Single-file React app**: All components and API logic live in `App.jsx`. There are no separate component files, hooks, or service modules.
+- **Mostly single-file React app**: Most of the UI and API logic lives in `App.jsx`. A few components live in `src/components/` (HardwareScanInput, ShoppingAttributionModal, ShoppingReconcileModal, WhatsNewModal), and pure, tested helpers live in `src/*.js` (tests in `src/*.test.js`).
 - **Dark mode**: Uses Tailwind dark theme (`bg-gray-900` base, `bg-gray-800` cards, emerald accents).
 - **Optimistic UI**: Consume/open actions update the UI immediately and roll back on error. Follow this pattern for any new mutations.
 - **Ingress-aware URLs**: All API calls use `${INGRESS_PATH}/api/storage/...`. Never hard-code absolute paths — always prefix with the ingress path constant.
