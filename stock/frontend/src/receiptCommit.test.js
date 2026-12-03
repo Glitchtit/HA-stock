@@ -1,7 +1,7 @@
 // Run with `npm test` (node's built-in test runner; no extra dependencies).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { receiptCommitLines } from './receiptCommit.js';
+import { receiptCommitLines, receiptCommitOutcome } from './receiptCommit.js';
 
 const ov = (productId, extra = {}) => ({ ignored: false, qty: 1, productId, unitId: 3, ...extra });
 
@@ -23,6 +23,45 @@ test('ignored lines and lines without a product are dropped', () => {
   const lines = [{ price: 1 }, { price: 2 }, { price: 3 }, { price: 4 }];
   const overrides = { 0: ov(1, { ignored: true }), 1: ov(null), 3: ov(9) };
   assert.deepEqual(receiptCommitLines(lines, overrides).map((r) => r.product_id), [9]);
+});
+
+test('an ignored line is skipped when mapping commit errors to parsed indices', () => {
+  const lines = [{ price: 1 }, { price: 2 }, { price: 3 }]; // A, B, C
+  const overrides = { 0: ov(1), 1: ov(2, { ignored: true }), 2: ov(3) };
+  assert.deepEqual(receiptCommitOutcome(lines, overrides, ['Line 1: product 12 not found']), {
+    failed: [2],
+    succeeded: [0],
+  });
+});
+
+test('a line without a product is skipped like an ignored one', () => {
+  const lines = [{ price: 1 }, { price: 2 }, { price: 3 }];
+  const overrides = { 0: ov(1), 1: ov(null), 2: ov(3) };
+  assert.deepEqual(receiptCommitOutcome(lines, overrides, ['Line 1: product 12 not found']), {
+    failed: [2],
+    succeeded: [0],
+  });
+});
+
+test('with no errors everything posted succeeded and nothing failed', () => {
+  const lines = [{ price: 1 }, { price: 2 }, { price: 3 }, { price: 4 }];
+  const overrides = { 0: ov(1), 1: ov(null), 2: ov(3), 3: ov(4, { ignored: true }) };
+  for (const errors of [[], undefined]) {
+    assert.deepEqual(receiptCommitOutcome(lines, overrides, errors), { failed: [], succeeded: [0, 2] });
+  }
+});
+
+test('errors without the Line N: prefix and out-of-range indices are ignored', () => {
+  const lines = [{ price: 1 }, { price: 2 }];
+  const overrides = { 0: ov(1), 1: ov(2) };
+  assert.deepEqual(
+    receiptCommitOutcome(lines, overrides, [
+      'product 12 not found',
+      'Line 7: product 99 not found',
+      'Line 0: product 1 not found',
+    ]),
+    { failed: [0], succeeded: [1] },
+  );
 });
 
 test('an empty or invalid quantity falls back to 1', () => {

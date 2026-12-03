@@ -1,3 +1,9 @@
+## 2.14.12
+
+- +1, −1, consume all, swipe add, mark opened and spoil are no longer lost when the app is left during the 5 second undo window; the change is sent to Storage right away instead
+- Error toasts show the reason Storage gives (such as "No stock available for product 12") instead of a generic message
+- Receipt scan: when some lines fail to add, the scan stays open with Storage's errors and the failed lines still selected, so they can be fixed and added again. Lines that were added are unticked so they cannot be added twice
+
 ## 2.14.11
 
 - Use soon shows each item's amount the same way as the stock list ("5 kpl", "0,7") instead of the raw stored number such as 0.49999999999999994

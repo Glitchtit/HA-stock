@@ -4,7 +4,8 @@ import { Html5Qrcode } from 'html5-qrcode';
 import { HardwareScanInput } from './components/HardwareScanInput';
 import { groupCount, qtyText, stockText } from './stockFormat.js';
 import { countsToKeep, inventoryAdjustments, scanUnits } from './inventoryCount.js';
-import { receiptCommitLines } from './receiptCommit.js';
+import { receiptCommitLines, receiptCommitOutcome } from './receiptCommit.js';
+import { apiErrorText } from './apiError.js';
 import ShoppingAttributionModal from './components/ShoppingAttributionModal';
 import ShoppingReconcileModal from './components/ShoppingReconcileModal';
 import WhatsNewModal from './components/WhatsNewModal';
@@ -2811,6 +2812,24 @@ function ReceiptModal({ products, onClose, onCommitted, onToast }) {
       const body = resp.data;
       onToast?.(`🧾 ${body.added} line${body.added === 1 ? '' : 's'} added${body.failed ? ` (${body.failed} failed)` : ''}`, body.failed ? 'error' : 'success');
       onCommitted?.(body.added || 0);
+      if (body.failed > 0) {
+        // Keep the failed lines open: mark the ones that went through as
+        // ignored (so pressing Add again cannot add them twice) and show the
+        // errors in place of closing.
+        const { succeeded } = receiptCommitOutcome(parsed.lines, overrides, body.errors);
+        const succeededSet = new Set(succeeded);
+        setOverrides((prev) => {
+          const next = { ...prev };
+          for (const idx of succeededSet) {
+            if (next[idx]) next[idx] = { ...next[idx], ignored: true };
+          }
+          return next;
+        });
+        const errText = (body.errors || []).join('\n');
+        setError(errText || `${body.failed} line(s) failed to add.`);
+        setPhase('review');
+        return;
+      }
       onClose?.();
     } catch (err) {
       setError(err?.response?.data?.detail ?? 'Failed to add.');
@@ -2841,7 +2860,7 @@ function ReceiptModal({ products, onClose, onCommitted, onToast }) {
 
       <main className="flex-1 overflow-y-auto px-4 py-4">
         {error && (
-          <div className="mb-3 px-3 py-2 bg-red-900/40 border border-red-700 text-red-200 text-sm rounded-xl">
+          <div className="mb-3 px-3 py-2 bg-red-900/40 border border-red-700 text-red-200 text-sm rounded-xl whitespace-pre-line">
             {error}
           </div>
         )}
@@ -3948,9 +3967,7 @@ export default function App() {
       } catch (err) {
         if (!cancelled) {
           setError(
-            err?.response?.data?.detail_message ??
-              err?.message ??
-              'Failed to load stock data.',
+            apiErrorText(err, err?.message ?? 'Failed to load stock data.'),
           );
         }
       } finally {
@@ -5464,11 +5481,38 @@ export default function App() {
   // ---- Pending consume refs (for undo) ------------------------------------
   const pendingConsumes = useRef({});
 
-  // Clean up pending consume timeouts on unmount
+  // Leaving the page within the undo window would drop the write, so send
+  // every pending one right away (keepalive survives unload; axios does not).
   useEffect(() => {
     const pending = pendingConsumes.current;
+    const keepalivePost = async (url, body) => {
+      const res = await fetch(url, {
+        method: 'POST',
+        keepalive: true,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    };
+    const flushPending = () => {
+      const ids = new Set(Object.keys(pending));
+      if (!ids.size) return;
+      ids.forEach((id) => {
+        clearTimeout(pending[id].timer);
+        pending[id].run(keepalivePost);
+      });
+      // The write is sent, so its undo can no longer be offered.
+      setToasts((prev) => prev.filter((t) => !ids.has(String(t.id))));
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flushPending();
+    };
+    window.addEventListener('pagehide', flushPending);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
-      Object.values(pending).forEach(clearTimeout);
+      window.removeEventListener('pagehide', flushPending);
+      document.removeEventListener('visibilitychange', onVisibility);
+      flushPending();
     };
   }, []);
 
@@ -5507,7 +5551,7 @@ export default function App() {
       const undoConsume = () => {
         // Cancel the pending API call
         if (pendingConsumes.current[toastId]) {
-          clearTimeout(pendingConsumes.current[toastId]);
+          clearTimeout(pendingConsumes.current[toastId].timer);
           delete pendingConsumes.current[toastId];
         }
         if (!mutationFinalized) {
@@ -5547,10 +5591,10 @@ export default function App() {
       const dismissTimer = setTimeout(removeToast, 5000);
 
       // Delay the actual API call for 5 seconds (allows undo)
-      pendingConsumes.current[toastId] = setTimeout(async () => {
+      const run = async (post = axios.post) => {
         delete pendingConsumes.current[toastId];
         try {
-          await axios.post(
+          await post(
             `${API_BASE}/stock/consume`,
             { product_id: productId, amount: 1 },
           );
@@ -5572,8 +5616,7 @@ export default function App() {
             return prev;
           });
           addToast(
-            err?.response?.data?.detail_message ??
-              'Failed to consume item. Please try again.',
+            apiErrorText(err, 'Failed to consume item. Please try again.'),
             'error',
           );
         } finally {
@@ -5582,7 +5625,8 @@ export default function App() {
             pendingMutations.current--;
           }
         }
-      }, 5000);
+      };
+      pendingConsumes.current[toastId] = { timer: setTimeout(run, 5000), run };
     },
     [stockItems, addToast, refreshShoppingList],
   );
@@ -5635,7 +5679,7 @@ export default function App() {
         ),
       );
       addToast(
-        err?.response?.data?.detail_message ?? 'Failed to update product.',
+        apiErrorText(err, 'Failed to update product.'),
         'error',
       );
       return false;
@@ -5745,7 +5789,7 @@ export default function App() {
 
     const undoAdd = () => {
       if (pendingConsumes.current[toastId]) {
-        clearTimeout(pendingConsumes.current[toastId]);
+        clearTimeout(pendingConsumes.current[toastId].timer);
         delete pendingConsumes.current[toastId];
       }
       if (!mutationFinalized) { mutationFinalized = true; pendingMutations.current--; }
@@ -5765,10 +5809,10 @@ export default function App() {
     ]);
     setTimeout(removeToast, 5500);
 
-    pendingConsumes.current[toastId] = setTimeout(async () => {
+    const run = async (post = axios.post) => {
       delete pendingConsumes.current[toastId];
       try {
-        await axios.post(`${API_BASE}/stock/add`, {
+        await post(`${API_BASE}/stock/add`, {
           product_id: productId,
           amount: 1,
         });
@@ -5780,11 +5824,12 @@ export default function App() {
               : item,
           ),
         );
-        addToast(err?.response?.data?.detail_message ?? 'Failed to add stock.', 'error');
+        addToast(apiErrorText(err, 'Failed to add stock.'), 'error');
       } finally {
         if (!mutationFinalized) { mutationFinalized = true; pendingMutations.current--; }
       }
-    }, 5000);
+    };
+    pendingConsumes.current[toastId] = { timer: setTimeout(run, 5000), run };
   }, [selectedItem, addToast]);
 
   const handleOverlayConsume = useCallback(() => {
@@ -5812,7 +5857,7 @@ export default function App() {
 
     const undoConsume = () => {
       if (pendingConsumes.current[toastId]) {
-        clearTimeout(pendingConsumes.current[toastId]);
+        clearTimeout(pendingConsumes.current[toastId].timer);
         delete pendingConsumes.current[toastId];
       }
       if (!mutationFinalized) { mutationFinalized = true; pendingMutations.current--; }
@@ -5834,10 +5879,10 @@ export default function App() {
     ]);
     setTimeout(removeToast, 5500);
 
-    pendingConsumes.current[toastId] = setTimeout(async () => {
+    const run = async (post = axios.post) => {
       delete pendingConsumes.current[toastId];
       try {
-        await axios.post(`${API_BASE}/stock/consume`, { product_id: productId, amount: 1 });
+        await post(`${API_BASE}/stock/consume`, { product_id: productId, amount: 1 });
         refreshShoppingList();
       } catch (err) {
         setStockItems((prev) => {
@@ -5849,11 +5894,12 @@ export default function App() {
           }
           return [...prev, { ...originalItem, amount: 1 }];
         });
-        addToast(err?.response?.data?.detail_message ?? 'Failed to consume item.', 'error');
+        addToast(apiErrorText(err, 'Failed to consume item.'), 'error');
       } finally {
         if (!mutationFinalized) { mutationFinalized = true; pendingMutations.current--; }
       }
-    }, 5000);
+    };
+    pendingConsumes.current[toastId] = { timer: setTimeout(run, 5000), run };
   }, [selectedItem, addToast, refreshShoppingList]);
 
   const handleConsumeAll = useCallback(() => {
@@ -5875,7 +5921,7 @@ export default function App() {
 
     const undoConsumeAll = () => {
       if (pendingConsumes.current[toastId]) {
-        clearTimeout(pendingConsumes.current[toastId]);
+        clearTimeout(pendingConsumes.current[toastId].timer);
         delete pendingConsumes.current[toastId];
         pendingMutations.current--;
       }
@@ -5895,10 +5941,10 @@ export default function App() {
     ]);
     setTimeout(dismissToast, 5500);
 
-    pendingConsumes.current[toastId] = setTimeout(async () => {
+    const run = async (post = axios.post) => {
       delete pendingConsumes.current[toastId];
       try {
-        await axios.post(
+        await post(
           `${API_BASE}/stock/consume`,
           { product_id: productId, amount: consumeAmount },
         );
@@ -5906,13 +5952,14 @@ export default function App() {
       } catch (err) {
         setStockItems((prev) => [...prev, originalItem]);
         addToast(
-          err?.response?.data?.detail_message ?? 'Failed to consume items.',
+          apiErrorText(err, 'Failed to consume items.'),
           'error',
         );
       } finally {
         pendingMutations.current--;
       }
-    }, 5000);
+    };
+    pendingConsumes.current[toastId] = { timer: setTimeout(run, 5000), run };
   }, [selectedItem, addToast, refreshShoppingList]);
 
   // ---- Add stock from list (swipe-right gesture) --------------------------
@@ -5938,7 +5985,7 @@ export default function App() {
 
       const undoAdd = () => {
         if (pendingConsumes.current[toastId]) {
-          clearTimeout(pendingConsumes.current[toastId]);
+          clearTimeout(pendingConsumes.current[toastId].timer);
           delete pendingConsumes.current[toastId];
         }
         if (!mutationFinalized) { mutationFinalized = true; pendingMutations.current--; }
@@ -5958,10 +6005,10 @@ export default function App() {
       ]);
       setTimeout(removeToast, 5500);
 
-      pendingConsumes.current[toastId] = setTimeout(async () => {
+      const run = async (post = axios.post) => {
         delete pendingConsumes.current[toastId];
         try {
-          await axios.post(`${API_BASE}/stock/add`, {
+          await post(`${API_BASE}/stock/add`, {
             product_id: productId,
             amount: 1,
           });
@@ -5973,11 +6020,12 @@ export default function App() {
                 : item,
             ),
           );
-          addToast(err?.response?.data?.detail_message ?? 'Failed to add stock.', 'error');
+          addToast(apiErrorText(err, 'Failed to add stock.'), 'error');
         } finally {
           if (!mutationFinalized) { mutationFinalized = true; pendingMutations.current--; }
         }
-      }, 5000);
+      };
+      pendingConsumes.current[toastId] = { timer: setTimeout(run, 5000), run };
     },
     [stockItems, addToast],
   );
@@ -6005,7 +6053,7 @@ export default function App() {
 
       const undoOpen = () => {
         if (pendingConsumes.current[toastId]) {
-          clearTimeout(pendingConsumes.current[toastId]);
+          clearTimeout(pendingConsumes.current[toastId].timer);
           delete pendingConsumes.current[toastId];
         }
         if (!mutationFinalized) { mutationFinalized = true; pendingMutations.current--; }
@@ -6025,10 +6073,10 @@ export default function App() {
       ]);
       setTimeout(removeToast, 5500);
 
-      pendingConsumes.current[toastId] = setTimeout(async () => {
+      const run = async (post = axios.post) => {
         delete pendingConsumes.current[toastId];
         try {
-          await axios.post(`${API_BASE}/stock/open`, { product_id: productId, amount: 1 });
+          await post(`${API_BASE}/stock/open`, { product_id: productId, amount: 1 });
         } catch (err) {
           setStockItems((prev) =>
             prev.map((item) =>
@@ -6037,11 +6085,12 @@ export default function App() {
                 : item,
             ),
           );
-          addToast(err?.response?.data?.detail_message ?? 'Failed to mark as opened.', 'error');
+          addToast(apiErrorText(err, 'Failed to mark as opened.'), 'error');
         } finally {
           if (!mutationFinalized) { mutationFinalized = true; pendingMutations.current--; }
         }
-      }, 5000);
+      };
+      pendingConsumes.current[toastId] = { timer: setTimeout(run, 5000), run };
     },
     [stockItems, addToast],
   );
@@ -6080,7 +6129,7 @@ export default function App() {
 
     const undoSpoil = () => {
       if (pendingConsumes.current[toastId]) {
-        clearTimeout(pendingConsumes.current[toastId]);
+        clearTimeout(pendingConsumes.current[toastId].timer);
         delete pendingConsumes.current[toastId];
       }
       if (!mutationFinalized) { mutationFinalized = true; pendingMutations.current--; }
@@ -6102,10 +6151,10 @@ export default function App() {
     ]);
     setTimeout(removeToast, 5500);
 
-    pendingConsumes.current[toastId] = setTimeout(async () => {
+    const run = async (post = axios.post) => {
       delete pendingConsumes.current[toastId];
       try {
-        await axios.post(`${API_BASE}/stock/consume`, {
+        await post(`${API_BASE}/stock/consume`, {
           product_id: productId,
           amount: 1,
           spoiled: true,
@@ -6121,11 +6170,12 @@ export default function App() {
           }
           return [...prev, { ...originalItem, amount: 1 }];
         });
-        addToast(err?.response?.data?.detail_message ?? 'Failed to mark as spoiled.', 'error');
+        addToast(apiErrorText(err, 'Failed to mark as spoiled.'), 'error');
       } finally {
         if (!mutationFinalized) { mutationFinalized = true; pendingMutations.current--; }
       }
-    }, 5000);
+    };
+    pendingConsumes.current[toastId] = { timer: setTimeout(run, 5000), run };
   }, [selectedItem, addToast, refreshShoppingList]);
 
   // ---- Filter stock items by selected location ----------------------------
