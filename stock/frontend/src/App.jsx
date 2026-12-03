@@ -5,6 +5,7 @@ import { HardwareScanInput } from './components/HardwareScanInput';
 import { groupCount, qtyText, stockText } from './stockFormat.js';
 import { countsToKeep, inventoryAdjustments, scanUnits } from './inventoryCount.js';
 import { receiptCommitLines } from './receiptCommit.js';
+import { apiErrorText } from './apiError.js';
 import ShoppingAttributionModal from './components/ShoppingAttributionModal';
 import ShoppingReconcileModal from './components/ShoppingReconcileModal';
 import WhatsNewModal from './components/WhatsNewModal';
@@ -3948,9 +3949,7 @@ export default function App() {
       } catch (err) {
         if (!cancelled) {
           setError(
-            err?.response?.data?.detail_message ??
-              err?.message ??
-              'Failed to load stock data.',
+            apiErrorText(err, err?.message ?? 'Failed to load stock data.'),
           );
         }
       } finally {
@@ -5599,8 +5598,7 @@ export default function App() {
             return prev;
           });
           addToast(
-            err?.response?.data?.detail_message ??
-              'Failed to consume item. Please try again.',
+            apiErrorText(err, 'Failed to consume item. Please try again.'),
             'error',
           );
         } finally {
@@ -5663,7 +5661,7 @@ export default function App() {
         ),
       );
       addToast(
-        err?.response?.data?.detail_message ?? 'Failed to update product.',
+        apiErrorText(err, 'Failed to update product.'),
         'error',
       );
       return false;
@@ -5808,7 +5806,7 @@ export default function App() {
               : item,
           ),
         );
-        addToast(err?.response?.data?.detail_message ?? 'Failed to add stock.', 'error');
+        addToast(apiErrorText(err, 'Failed to add stock.'), 'error');
       } finally {
         if (!mutationFinalized) { mutationFinalized = true; pendingMutations.current--; }
       }
@@ -5878,7 +5876,7 @@ export default function App() {
           }
           return [...prev, { ...originalItem, amount: 1 }];
         });
-        addToast(err?.response?.data?.detail_message ?? 'Failed to consume item.', 'error');
+        addToast(apiErrorText(err, 'Failed to consume item.'), 'error');
       } finally {
         if (!mutationFinalized) { mutationFinalized = true; pendingMutations.current--; }
       }
@@ -5936,7 +5934,7 @@ export default function App() {
       } catch (err) {
         setStockItems((prev) => [...prev, originalItem]);
         addToast(
-          err?.response?.data?.detail_message ?? 'Failed to consume items.',
+          apiErrorText(err, 'Failed to consume items.'),
           'error',
         );
       } finally {
@@ -6004,7 +6002,7 @@ export default function App() {
                 : item,
             ),
           );
-          addToast(err?.response?.data?.detail_message ?? 'Failed to add stock.', 'error');
+          addToast(apiErrorText(err, 'Failed to add stock.'), 'error');
         } finally {
           if (!mutationFinalized) { mutationFinalized = true; pendingMutations.current--; }
         }
@@ -6069,7 +6067,7 @@ export default function App() {
                 : item,
             ),
           );
-          addToast(err?.response?.data?.detail_message ?? 'Failed to mark as opened.', 'error');
+          addToast(apiErrorText(err, 'Failed to mark as opened.'), 'error');
         } finally {
           if (!mutationFinalized) { mutationFinalized = true; pendingMutations.current--; }
         }
@@ -6154,7 +6152,7 @@ export default function App() {
           }
           return [...prev, { ...originalItem, amount: 1 }];
         });
-        addToast(err?.response?.data?.detail_message ?? 'Failed to mark as spoiled.', 'error');
+        addToast(apiErrorText(err, 'Failed to mark as spoiled.'), 'error');
       } finally {
         if (!mutationFinalized) { mutationFinalized = true; pendingMutations.current--; }
       }
