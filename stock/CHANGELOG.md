@@ -1,3 +1,7 @@
+## 2.14.13
+
+- Security: axios updated in the app (lockfile only).
+
 ## 2.14.12
 
 - +1, −1, consume all, swipe add, mark opened and spoil are no longer lost when the app is left during the 5 second undo window; the change is sent to Storage right away instead
