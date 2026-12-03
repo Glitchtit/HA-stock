@@ -4,7 +4,7 @@ import { Html5Qrcode } from 'html5-qrcode';
 import { HardwareScanInput } from './components/HardwareScanInput';
 import { groupCount, qtyText, stockText } from './stockFormat.js';
 import { countsToKeep, inventoryAdjustments, scanUnits } from './inventoryCount.js';
-import { receiptCommitLines } from './receiptCommit.js';
+import { receiptCommitLines, receiptCommitOutcome } from './receiptCommit.js';
 import { apiErrorText } from './apiError.js';
 import ShoppingAttributionModal from './components/ShoppingAttributionModal';
 import ShoppingReconcileModal from './components/ShoppingReconcileModal';
@@ -2812,6 +2812,24 @@ function ReceiptModal({ products, onClose, onCommitted, onToast }) {
       const body = resp.data;
       onToast?.(`🧾 ${body.added} line${body.added === 1 ? '' : 's'} added${body.failed ? ` (${body.failed} failed)` : ''}`, body.failed ? 'error' : 'success');
       onCommitted?.(body.added || 0);
+      if (body.failed > 0) {
+        // Keep the failed lines open: mark the ones that went through as
+        // ignored (so pressing Add again cannot add them twice) and show the
+        // errors in place of closing.
+        const { succeeded } = receiptCommitOutcome(parsed.lines, overrides, body.errors);
+        const succeededSet = new Set(succeeded);
+        setOverrides((prev) => {
+          const next = { ...prev };
+          for (const idx of succeededSet) {
+            if (next[idx]) next[idx] = { ...next[idx], ignored: true };
+          }
+          return next;
+        });
+        const errText = (body.errors || []).join('\n');
+        setError(errText || `${body.failed} line(s) failed to add.`);
+        setPhase('review');
+        return;
+      }
       onClose?.();
     } catch (err) {
       setError(err?.response?.data?.detail ?? 'Failed to add.');
@@ -2842,7 +2860,7 @@ function ReceiptModal({ products, onClose, onCommitted, onToast }) {
 
       <main className="flex-1 overflow-y-auto px-4 py-4">
         {error && (
-          <div className="mb-3 px-3 py-2 bg-red-900/40 border border-red-700 text-red-200 text-sm rounded-xl">
+          <div className="mb-3 px-3 py-2 bg-red-900/40 border border-red-700 text-red-200 text-sm rounded-xl whitespace-pre-line">
             {error}
           </div>
         )}
