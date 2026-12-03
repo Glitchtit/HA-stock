@@ -16,11 +16,16 @@ function contentText(amount, product, unitAbbrById) {
   return `${fi(total, abbr === 'g' || abbr === 'ml' ? 0 : 1)} ${abbr}`;
 }
 
-// "2 in stock", "7 kpl in stock (1 opened)", "0,7 in stock".
-export function stockText(amount, amountOpened, product, unitAbbrById) {
+// "2", "7 kpl", "0,7": a lot's amount as the stock list shows it.
+export function qtyText(amount, product, unitAbbrById) {
   const n = Number(amount) || 0;
   const whole = Math.abs(n - Math.round(n)) < 0.001;
-  const qty = whole ? String(Math.round(n)) : contentText(n, product, unitAbbrById) ?? fi(n, 2);
+  return whole ? String(Math.round(n)) : contentText(n, product, unitAbbrById) ?? fi(n, 2);
+}
+
+// "2 in stock", "7 kpl in stock (1 opened)", "0,7 in stock".
+export function stockText(amount, amountOpened, product, unitAbbrById) {
+  const qty = qtyText(amount, product, unitAbbrById);
   // Any part of a pack open counts as one opened pack.
   const opened = Math.ceil((Number(amountOpened) || 0) - 0.001);
   return opened > 0 ? `${qty} in stock (${opened} opened)` : `${qty} in stock`;

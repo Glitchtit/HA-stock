@@ -1,3 +1,7 @@
+## 2.14.11
+
+- Use soon shows each item's amount the same way as the stock list ("5 kpl", "0,7") instead of the raw stored number such as 0.49999999999999994
+
 ## 2.14.10
 
 - Adding one more of a product with the + button or by swiping right gives it the product's normal best-before date, the same as scanning it, instead of 31 Dec 2999. Such items now show up in Use soon and in Home Assistant's expiring sensors. Items already added with 2999 keep that date until they are used up or edited

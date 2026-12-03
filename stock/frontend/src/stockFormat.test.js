@@ -1,7 +1,7 @@
 // Run with `npm test` (node's built-in test runner).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { stockText, groupCount } from './stockFormat.js';
+import { stockText, qtyText, groupCount } from './stockFormat.js';
 
 const UNITS = new Map([[1, 'g'], [3, 'l'], [16, 'kpl']]);
 const eggs = { content_amount: 10, content_unit_id: 16 };
@@ -40,4 +40,16 @@ test('a whole opened pack still says it is opened', () => {
 
 test('group header counts products, not summed pack fractions', () => {
   assert.equal(groupCount([{ amount: 0.7 }, { amount: 1 }, { amount: 0.9 }]), 3);
+});
+
+test('qtyText shows a raw partial-lot float the way the stock list does', () => {
+  assert.equal(qtyText(0.49999999999999994, eggs, UNITS), '5 kpl');
+});
+
+test('qtyText falls back to the fraction without content facts', () => {
+  assert.equal(qtyText(1.0999999999999999, {}, UNITS), '1,1');
+});
+
+test('qtyText keeps whole lots as a plain count', () => {
+  assert.equal(qtyText(3, eggs, UNITS), '3');
 });
