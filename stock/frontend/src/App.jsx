@@ -5464,11 +5464,38 @@ export default function App() {
   // ---- Pending consume refs (for undo) ------------------------------------
   const pendingConsumes = useRef({});
 
-  // Clean up pending consume timeouts on unmount
+  // Leaving the page within the undo window would drop the write, so send
+  // every pending one right away (keepalive survives unload; axios does not).
   useEffect(() => {
     const pending = pendingConsumes.current;
+    const keepalivePost = async (url, body) => {
+      const res = await fetch(url, {
+        method: 'POST',
+        keepalive: true,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    };
+    const flushPending = () => {
+      const ids = new Set(Object.keys(pending));
+      if (!ids.size) return;
+      ids.forEach((id) => {
+        clearTimeout(pending[id].timer);
+        pending[id].run(keepalivePost);
+      });
+      // The write is sent, so its undo can no longer be offered.
+      setToasts((prev) => prev.filter((t) => !ids.has(String(t.id))));
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flushPending();
+    };
+    window.addEventListener('pagehide', flushPending);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
-      Object.values(pending).forEach(clearTimeout);
+      window.removeEventListener('pagehide', flushPending);
+      document.removeEventListener('visibilitychange', onVisibility);
+      flushPending();
     };
   }, []);
 
@@ -5507,7 +5534,7 @@ export default function App() {
       const undoConsume = () => {
         // Cancel the pending API call
         if (pendingConsumes.current[toastId]) {
-          clearTimeout(pendingConsumes.current[toastId]);
+          clearTimeout(pendingConsumes.current[toastId].timer);
           delete pendingConsumes.current[toastId];
         }
         if (!mutationFinalized) {
@@ -5547,10 +5574,10 @@ export default function App() {
       const dismissTimer = setTimeout(removeToast, 5000);
 
       // Delay the actual API call for 5 seconds (allows undo)
-      pendingConsumes.current[toastId] = setTimeout(async () => {
+      const run = async (post = axios.post) => {
         delete pendingConsumes.current[toastId];
         try {
-          await axios.post(
+          await post(
             `${API_BASE}/stock/consume`,
             { product_id: productId, amount: 1 },
           );
@@ -5582,7 +5609,8 @@ export default function App() {
             pendingMutations.current--;
           }
         }
-      }, 5000);
+      };
+      pendingConsumes.current[toastId] = { timer: setTimeout(run, 5000), run };
     },
     [stockItems, addToast, refreshShoppingList],
   );
@@ -5745,7 +5773,7 @@ export default function App() {
 
     const undoAdd = () => {
       if (pendingConsumes.current[toastId]) {
-        clearTimeout(pendingConsumes.current[toastId]);
+        clearTimeout(pendingConsumes.current[toastId].timer);
         delete pendingConsumes.current[toastId];
       }
       if (!mutationFinalized) { mutationFinalized = true; pendingMutations.current--; }
@@ -5765,10 +5793,10 @@ export default function App() {
     ]);
     setTimeout(removeToast, 5500);
 
-    pendingConsumes.current[toastId] = setTimeout(async () => {
+    const run = async (post = axios.post) => {
       delete pendingConsumes.current[toastId];
       try {
-        await axios.post(`${API_BASE}/stock/add`, {
+        await post(`${API_BASE}/stock/add`, {
           product_id: productId,
           amount: 1,
         });
@@ -5784,7 +5812,8 @@ export default function App() {
       } finally {
         if (!mutationFinalized) { mutationFinalized = true; pendingMutations.current--; }
       }
-    }, 5000);
+    };
+    pendingConsumes.current[toastId] = { timer: setTimeout(run, 5000), run };
   }, [selectedItem, addToast]);
 
   const handleOverlayConsume = useCallback(() => {
@@ -5812,7 +5841,7 @@ export default function App() {
 
     const undoConsume = () => {
       if (pendingConsumes.current[toastId]) {
-        clearTimeout(pendingConsumes.current[toastId]);
+        clearTimeout(pendingConsumes.current[toastId].timer);
         delete pendingConsumes.current[toastId];
       }
       if (!mutationFinalized) { mutationFinalized = true; pendingMutations.current--; }
@@ -5834,10 +5863,10 @@ export default function App() {
     ]);
     setTimeout(removeToast, 5500);
 
-    pendingConsumes.current[toastId] = setTimeout(async () => {
+    const run = async (post = axios.post) => {
       delete pendingConsumes.current[toastId];
       try {
-        await axios.post(`${API_BASE}/stock/consume`, { product_id: productId, amount: 1 });
+        await post(`${API_BASE}/stock/consume`, { product_id: productId, amount: 1 });
         refreshShoppingList();
       } catch (err) {
         setStockItems((prev) => {
@@ -5853,7 +5882,8 @@ export default function App() {
       } finally {
         if (!mutationFinalized) { mutationFinalized = true; pendingMutations.current--; }
       }
-    }, 5000);
+    };
+    pendingConsumes.current[toastId] = { timer: setTimeout(run, 5000), run };
   }, [selectedItem, addToast, refreshShoppingList]);
 
   const handleConsumeAll = useCallback(() => {
@@ -5875,7 +5905,7 @@ export default function App() {
 
     const undoConsumeAll = () => {
       if (pendingConsumes.current[toastId]) {
-        clearTimeout(pendingConsumes.current[toastId]);
+        clearTimeout(pendingConsumes.current[toastId].timer);
         delete pendingConsumes.current[toastId];
         pendingMutations.current--;
       }
@@ -5895,10 +5925,10 @@ export default function App() {
     ]);
     setTimeout(dismissToast, 5500);
 
-    pendingConsumes.current[toastId] = setTimeout(async () => {
+    const run = async (post = axios.post) => {
       delete pendingConsumes.current[toastId];
       try {
-        await axios.post(
+        await post(
           `${API_BASE}/stock/consume`,
           { product_id: productId, amount: consumeAmount },
         );
@@ -5912,7 +5942,8 @@ export default function App() {
       } finally {
         pendingMutations.current--;
       }
-    }, 5000);
+    };
+    pendingConsumes.current[toastId] = { timer: setTimeout(run, 5000), run };
   }, [selectedItem, addToast, refreshShoppingList]);
 
   // ---- Add stock from list (swipe-right gesture) --------------------------
@@ -5938,7 +5969,7 @@ export default function App() {
 
       const undoAdd = () => {
         if (pendingConsumes.current[toastId]) {
-          clearTimeout(pendingConsumes.current[toastId]);
+          clearTimeout(pendingConsumes.current[toastId].timer);
           delete pendingConsumes.current[toastId];
         }
         if (!mutationFinalized) { mutationFinalized = true; pendingMutations.current--; }
@@ -5958,10 +5989,10 @@ export default function App() {
       ]);
       setTimeout(removeToast, 5500);
 
-      pendingConsumes.current[toastId] = setTimeout(async () => {
+      const run = async (post = axios.post) => {
         delete pendingConsumes.current[toastId];
         try {
-          await axios.post(`${API_BASE}/stock/add`, {
+          await post(`${API_BASE}/stock/add`, {
             product_id: productId,
             amount: 1,
           });
@@ -5977,7 +6008,8 @@ export default function App() {
         } finally {
           if (!mutationFinalized) { mutationFinalized = true; pendingMutations.current--; }
         }
-      }, 5000);
+      };
+      pendingConsumes.current[toastId] = { timer: setTimeout(run, 5000), run };
     },
     [stockItems, addToast],
   );
@@ -6005,7 +6037,7 @@ export default function App() {
 
       const undoOpen = () => {
         if (pendingConsumes.current[toastId]) {
-          clearTimeout(pendingConsumes.current[toastId]);
+          clearTimeout(pendingConsumes.current[toastId].timer);
           delete pendingConsumes.current[toastId];
         }
         if (!mutationFinalized) { mutationFinalized = true; pendingMutations.current--; }
@@ -6025,10 +6057,10 @@ export default function App() {
       ]);
       setTimeout(removeToast, 5500);
 
-      pendingConsumes.current[toastId] = setTimeout(async () => {
+      const run = async (post = axios.post) => {
         delete pendingConsumes.current[toastId];
         try {
-          await axios.post(`${API_BASE}/stock/open`, { product_id: productId, amount: 1 });
+          await post(`${API_BASE}/stock/open`, { product_id: productId, amount: 1 });
         } catch (err) {
           setStockItems((prev) =>
             prev.map((item) =>
@@ -6041,7 +6073,8 @@ export default function App() {
         } finally {
           if (!mutationFinalized) { mutationFinalized = true; pendingMutations.current--; }
         }
-      }, 5000);
+      };
+      pendingConsumes.current[toastId] = { timer: setTimeout(run, 5000), run };
     },
     [stockItems, addToast],
   );
@@ -6080,7 +6113,7 @@ export default function App() {
 
     const undoSpoil = () => {
       if (pendingConsumes.current[toastId]) {
-        clearTimeout(pendingConsumes.current[toastId]);
+        clearTimeout(pendingConsumes.current[toastId].timer);
         delete pendingConsumes.current[toastId];
       }
       if (!mutationFinalized) { mutationFinalized = true; pendingMutations.current--; }
@@ -6102,10 +6135,10 @@ export default function App() {
     ]);
     setTimeout(removeToast, 5500);
 
-    pendingConsumes.current[toastId] = setTimeout(async () => {
+    const run = async (post = axios.post) => {
       delete pendingConsumes.current[toastId];
       try {
-        await axios.post(`${API_BASE}/stock/consume`, {
+        await post(`${API_BASE}/stock/consume`, {
           product_id: productId,
           amount: 1,
           spoiled: true,
@@ -6125,7 +6158,8 @@ export default function App() {
       } finally {
         if (!mutationFinalized) { mutationFinalized = true; pendingMutations.current--; }
       }
-    }, 5000);
+    };
+    pendingConsumes.current[toastId] = { timer: setTimeout(run, 5000), run };
   }, [selectedItem, addToast, refreshShoppingList]);
 
   // ---- Filter stock items by selected location ----------------------------
