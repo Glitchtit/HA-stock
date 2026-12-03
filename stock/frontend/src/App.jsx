@@ -2,7 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import axios from 'axios';
 import { Html5Qrcode } from 'html5-qrcode';
 import { HardwareScanInput } from './components/HardwareScanInput';
-import { groupCount, stockText } from './stockFormat.js';
+import { groupCount, qtyText, stockText } from './stockFormat.js';
 import { countsToKeep, inventoryAdjustments, scanUnits } from './inventoryCount.js';
 import { receiptCommitLines } from './receiptCommit.js';
 import ShoppingAttributionModal from './components/ShoppingAttributionModal';
@@ -2580,6 +2580,7 @@ function UseSoonOverlay({
   products,
   onClose,
   onPickProduct,
+  unitAbbrById,
 }) {
   const [interactive, setInteractive] = useState(false);
   useEffect(() => {
@@ -2697,7 +2698,7 @@ function UseSoonOverlay({
                       {row.product?.name ?? `Product #${row.product_id}`}
                     </p>
                     <p className="text-gray-500 text-xs truncate">
-                      {row.amount} · expires {row.best_before_date}
+                      {qtyText(row.amount, row.product, unitAbbrById)} · expires {row.best_before_date}
                     </p>
                   </div>
                   <span
@@ -6549,6 +6550,7 @@ export default function App() {
         <UseSoonOverlay
           entries={useSoonEntries}
           products={allProducts}
+          unitAbbrById={unitAbbrById}
           onClose={() => setShowUseSoon(false)}
           onPickProduct={(pid) => {
             setShowUseSoon(false);
