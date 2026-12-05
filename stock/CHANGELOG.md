@@ -1,3 +1,10 @@
+## 2.14.14
+
+- Scanning a product that Stock does not know yet onto the shopping list no longer puts 1 in stock (needs a Scraper that supports this; an older one still stocks it)
+- When extra scans of a newly discovered product cannot be added, an error says so (with Storage's reason) instead of the green "+N more added"
+- The keep-in-stock button changes its label right after keeping or releasing the parent product, instead of only after the item is reopened
+- When the last item leaves the location tab you are on, the list falls back to All instead of staying empty
+
 ## 2.14.13
 
 - Security: axios updated in the app (lockfile only).

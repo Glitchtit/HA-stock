@@ -6,6 +6,7 @@ import { groupCount, qtyText, stockText } from './stockFormat.js';
 import { countsToKeep, inventoryAdjustments, scanUnits } from './inventoryCount.js';
 import { receiptCommitLines, receiptCommitOutcome } from './receiptCommit.js';
 import { apiErrorText } from './apiError.js';
+import { discoverAddsStock, discoverToast } from './discoverStock.js';
 import ShoppingAttributionModal from './components/ShoppingAttributionModal';
 import ShoppingReconcileModal from './components/ShoppingReconcileModal';
 import WhatsNewModal from './components/WhatsNewModal';
@@ -3669,6 +3670,9 @@ export default function App() {
   // Extra scan counts accumulated while a barcode is being discovered.
   // When discovery completes, this many additional units are added to stock.
   const discoverPendingCountsRef = useRef({});
+  // Barcodes queued by a scan that adds stock (Add, Scan shopping, inventory),
+  // as opposed to one wanted only for the shopping list.
+  const discoverStockScanRef = useRef(new Set());
 
   // ---- Double-tap to collapse/expand all product groups -------------------
   const [allGroupsExpanded, setAllGroupsExpanded] = useState(true);
@@ -4171,7 +4175,15 @@ export default function App() {
     try {
       const discoverRes = await axios.post(
         `${SCRAPER_API}/discover`,
-        { barcode },
+        {
+          barcode,
+          // An older scraper ignores add_stock and always adds 1.
+          add_stock: discoverAddsStock({
+            shoppingAdds: pendingShoppingAddsRef.current[barcode] ?? 0,
+            extraScans: discoverPendingCountsRef.current[barcode] ?? 0,
+            stockScan: discoverStockScanRef.current.has(barcode),
+          }),
+        },
         { timeout: 120_000 },
       );
 
@@ -4211,16 +4223,19 @@ export default function App() {
         const recentsCount = pendingShoppingRecentsRef.current[barcode] ?? 0;
         delete discoverPendingCountsRef.current[barcode];
         delete pendingShoppingRecentsRef.current[barcode];
+        discoverStockScanRef.current.delete(barcode);
         if (extraCount > 0 && productId) {
+          let addError;
           try {
             await axios.post(`${API_BASE}/stock/add`, {
               product_id: productId,
               amount: extraCount,
             });
-          } catch {
-            // non-fatal — best-effort
+          } catch (err) {
+            addError = err ?? new Error('add failed');
           }
-          addToast(`Discovered: ${name} (+${extraCount} more added)`, 'success');
+          const toast = discoverToast({ name, extraCount, addError });
+          addToast(toast.text, toast.type);
         } else {
           addToast(`Discovered: ${name}`, 'success');
         }
@@ -4261,11 +4276,13 @@ export default function App() {
         delete discoverPendingCountsRef.current[barcode];
         delete pendingShoppingAddsRef.current[barcode];
         delete pendingShoppingRecentsRef.current[barcode];
+        discoverStockScanRef.current.delete(barcode);
         addToast(`Lookup timed out for ${barcode}. Check scraper logs.`, 'error');
       } else {
         delete discoverPendingCountsRef.current[barcode];
         delete pendingShoppingAddsRef.current[barcode];
         delete pendingShoppingRecentsRef.current[barcode];
+        discoverStockScanRef.current.delete(barcode);
         addToast(
           result?.error ?? `Product not found online (${barcode}).`,
           'error',
@@ -4286,6 +4303,7 @@ export default function App() {
       delete discoverPendingCountsRef.current[barcode];
       delete pendingShoppingAddsRef.current[barcode];
       delete pendingShoppingRecentsRef.current[barcode];
+      discoverStockScanRef.current.delete(barcode);
       addToast('Could not reach scraper.', 'error');
     } finally {
       isDiscoveringRef.current = false;
@@ -4360,6 +4378,7 @@ export default function App() {
       // Step 2: Route based on result
       if (!productKnown && scraperAvailable && !storageCheckFailed) {
         // Unknown product + scraper available → enqueue discover
+        discoverStockScanRef.current.add(barcode);
         if (!discoverQueueRef.current.includes(barcode)) {
           discoverQueueRef.current.push(barcode);
           setDiscoverQueue([...discoverQueueRef.current]);
@@ -4511,6 +4530,7 @@ export default function App() {
 
       if (!productKnown && scraperAvailable && !storageCheckFailed) {
         // Unknown product — enqueue discover so it becomes available on next scan
+        discoverStockScanRef.current.add(barcode);
         if (!discoverQueueRef.current.includes(barcode)) {
           discoverQueueRef.current.push(barcode);
           setDiscoverQueue([...discoverQueueRef.current]);
@@ -5745,7 +5765,11 @@ export default function App() {
     const { parentId } = keepDialog;
     setKeepDialog(null);
     const ok = await setMinStock(parentId, 1, 0);
-    if (ok) addToast('Parent product marked as keep in stock', 'success');
+    if (ok) {
+      // The overlay's keep label reads parentProduct, not stockItems.
+      setParentProduct((p) => p && { ...p, min_stock_amount: 1 });
+      addToast('Parent product marked as keep in stock', 'success');
+    }
   }, [keepDialog, addToast, setMinStock]);
 
   const handleStopKeepingParent = useCallback(async () => {
@@ -5753,7 +5777,10 @@ export default function App() {
     const { parentId, parentName } = keepDialog;
     setKeepDialog(null);
     const ok = await setMinStock(parentId, 0, 1);
-    if (ok) addToast(`Stopped keeping "${parentName}" in stock`, 'success');
+    if (ok) {
+      setParentProduct((p) => p && { ...p, min_stock_amount: 0 });
+      addToast(`Stopped keeping "${parentName}" in stock`, 'success');
+    }
   }, [keepDialog, addToast, setMinStock]);
 
   const handleKeepThisOnly = useCallback(async () => {
@@ -6178,11 +6205,26 @@ export default function App() {
     pendingConsumes.current[toastId] = { timer: setTimeout(run, 5000), run };
   }, [selectedItem, addToast, refreshShoppingList]);
 
+  // ---- Only show locations that actually have stock items -----------------
+  const usedLocationIds = new Set(
+    stockItems.map((item) => String(item.product?.location_id)).filter(Boolean),
+  );
+  const activeLocations = locations.filter((loc) =>
+    usedLocationIds.has(String(loc.id)),
+  );
+
+  // A selected location whose last item is gone has no tab any more; fall
+  // back to All instead of filtering on it.
+  const effectiveLocationId = selectedLocationId !== null &&
+    activeLocations.some((loc) => String(loc.id) === String(selectedLocationId))
+    ? selectedLocationId
+    : null;
+
   // ---- Filter stock items by selected location ----------------------------
-  const filteredStockItems = selectedLocationId === null
+  const filteredStockItems = effectiveLocationId === null
     ? stockItems
     : stockItems.filter(
-        (item) => String(item.product?.location_id) === String(selectedLocationId),
+        (item) => String(item.product?.location_id) === String(effectiveLocationId),
       );
 
   // Estimated value of the visible stock from Storage unit prices — products
@@ -6191,14 +6233,6 @@ export default function App() {
     const price = item.product?.unit_price;
     return price != null ? sum + item.amount * price : sum;
   }, 0);
-
-  // ---- Only show locations that actually have stock items -----------------
-  const usedLocationIds = new Set(
-    stockItems.map((item) => String(item.product?.location_id)).filter(Boolean),
-  );
-  const activeLocations = locations.filter((loc) =>
-    usedLocationIds.has(String(loc.id)),
-  );
 
   // ---- Build group map & sorted group IDs ----------------------------------
   const groupMap = Object.fromEntries(productGroups.map((g) => [g.id, g]));
@@ -6364,7 +6398,7 @@ export default function App() {
             <button
               onClick={() => handleTabClick(null)}
               className={`tab-trapezoid flex-shrink-0 px-8 py-2 text-xs font-bold tracking-wider uppercase transition-colors ${
-                selectedLocationId === null
+                effectiveLocationId === null
                   ? 'tab-active bg-brand-orange text-white'
                   : 'bg-gray-700/70 text-gray-300 hover:bg-gray-600/80'
               }`}
@@ -6378,7 +6412,7 @@ export default function App() {
                   key={loc.id}
                   onClick={() => handleTabClick(loc.id)}
                   className={`tab-trapezoid flex-shrink-0 px-8 py-2 text-xs font-bold tracking-wider uppercase transition-colors ${
-                    String(selectedLocationId) === String(loc.id)
+                    String(effectiveLocationId) === String(loc.id)
                       ? 'tab-active bg-brand-orange text-white'
                       : 'bg-gray-700/70 text-gray-300 hover:bg-gray-600/80'
                   }`}
