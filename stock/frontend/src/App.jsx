@@ -6,7 +6,7 @@ import { groupCount, qtyText, stockText } from './stockFormat.js';
 import { countsToKeep, inventoryAdjustments, scanUnits } from './inventoryCount.js';
 import { receiptCommitLines, receiptCommitOutcome } from './receiptCommit.js';
 import { apiErrorText } from './apiError.js';
-import { discoverAddsStock } from './discoverStock.js';
+import { discoverAddsStock, discoverToast } from './discoverStock.js';
 import ShoppingAttributionModal from './components/ShoppingAttributionModal';
 import ShoppingReconcileModal from './components/ShoppingReconcileModal';
 import WhatsNewModal from './components/WhatsNewModal';
@@ -4225,15 +4225,17 @@ export default function App() {
         delete pendingShoppingRecentsRef.current[barcode];
         discoverStockScanRef.current.delete(barcode);
         if (extraCount > 0 && productId) {
+          let addError;
           try {
             await axios.post(`${API_BASE}/stock/add`, {
               product_id: productId,
               amount: extraCount,
             });
-          } catch {
-            // non-fatal — best-effort
+          } catch (err) {
+            addError = err ?? new Error('add failed');
           }
-          addToast(`Discovered: ${name} (+${extraCount} more added)`, 'success');
+          const toast = discoverToast({ name, extraCount, addError });
+          addToast(toast.text, toast.type);
         } else {
           addToast(`Discovered: ${name}`, 'success');
         }
