@@ -5765,7 +5765,11 @@ export default function App() {
     const { parentId } = keepDialog;
     setKeepDialog(null);
     const ok = await setMinStock(parentId, 1, 0);
-    if (ok) addToast('Parent product marked as keep in stock', 'success');
+    if (ok) {
+      // The overlay's keep label reads parentProduct, not stockItems.
+      setParentProduct((p) => p && { ...p, min_stock_amount: 1 });
+      addToast('Parent product marked as keep in stock', 'success');
+    }
   }, [keepDialog, addToast, setMinStock]);
 
   const handleStopKeepingParent = useCallback(async () => {
@@ -5773,7 +5777,10 @@ export default function App() {
     const { parentId, parentName } = keepDialog;
     setKeepDialog(null);
     const ok = await setMinStock(parentId, 0, 1);
-    if (ok) addToast(`Stopped keeping "${parentName}" in stock`, 'success');
+    if (ok) {
+      setParentProduct((p) => p && { ...p, min_stock_amount: 0 });
+      addToast(`Stopped keeping "${parentName}" in stock`, 'success');
+    }
   }, [keepDialog, addToast, setMinStock]);
 
   const handleKeepThisOnly = useCallback(async () => {
