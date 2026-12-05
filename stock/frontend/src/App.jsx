@@ -6205,11 +6205,26 @@ export default function App() {
     pendingConsumes.current[toastId] = { timer: setTimeout(run, 5000), run };
   }, [selectedItem, addToast, refreshShoppingList]);
 
+  // ---- Only show locations that actually have stock items -----------------
+  const usedLocationIds = new Set(
+    stockItems.map((item) => String(item.product?.location_id)).filter(Boolean),
+  );
+  const activeLocations = locations.filter((loc) =>
+    usedLocationIds.has(String(loc.id)),
+  );
+
+  // A selected location whose last item is gone has no tab any more; fall
+  // back to All instead of filtering on it.
+  const effectiveLocationId = selectedLocationId !== null &&
+    activeLocations.some((loc) => String(loc.id) === String(selectedLocationId))
+    ? selectedLocationId
+    : null;
+
   // ---- Filter stock items by selected location ----------------------------
-  const filteredStockItems = selectedLocationId === null
+  const filteredStockItems = effectiveLocationId === null
     ? stockItems
     : stockItems.filter(
-        (item) => String(item.product?.location_id) === String(selectedLocationId),
+        (item) => String(item.product?.location_id) === String(effectiveLocationId),
       );
 
   // Estimated value of the visible stock from Storage unit prices — products
@@ -6218,14 +6233,6 @@ export default function App() {
     const price = item.product?.unit_price;
     return price != null ? sum + item.amount * price : sum;
   }, 0);
-
-  // ---- Only show locations that actually have stock items -----------------
-  const usedLocationIds = new Set(
-    stockItems.map((item) => String(item.product?.location_id)).filter(Boolean),
-  );
-  const activeLocations = locations.filter((loc) =>
-    usedLocationIds.has(String(loc.id)),
-  );
 
   // ---- Build group map & sorted group IDs ----------------------------------
   const groupMap = Object.fromEntries(productGroups.map((g) => [g.id, g]));
@@ -6391,7 +6398,7 @@ export default function App() {
             <button
               onClick={() => handleTabClick(null)}
               className={`tab-trapezoid flex-shrink-0 px-8 py-2 text-xs font-bold tracking-wider uppercase transition-colors ${
-                selectedLocationId === null
+                effectiveLocationId === null
                   ? 'tab-active bg-brand-orange text-white'
                   : 'bg-gray-700/70 text-gray-300 hover:bg-gray-600/80'
               }`}
@@ -6405,7 +6412,7 @@ export default function App() {
                   key={loc.id}
                   onClick={() => handleTabClick(loc.id)}
                   className={`tab-trapezoid flex-shrink-0 px-8 py-2 text-xs font-bold tracking-wider uppercase transition-colors ${
-                    String(selectedLocationId) === String(loc.id)
+                    String(effectiveLocationId) === String(loc.id)
                       ? 'tab-active bg-brand-orange text-white'
                       : 'bg-gray-700/70 text-gray-300 hover:bg-gray-600/80'
                   }`}
