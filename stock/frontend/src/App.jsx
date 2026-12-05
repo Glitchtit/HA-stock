@@ -6,6 +6,7 @@ import { groupCount, qtyText, stockText } from './stockFormat.js';
 import { countsToKeep, inventoryAdjustments, scanUnits } from './inventoryCount.js';
 import { receiptCommitLines, receiptCommitOutcome } from './receiptCommit.js';
 import { apiErrorText } from './apiError.js';
+import { discoverAddsStock } from './discoverStock.js';
 import ShoppingAttributionModal from './components/ShoppingAttributionModal';
 import ShoppingReconcileModal from './components/ShoppingReconcileModal';
 import WhatsNewModal from './components/WhatsNewModal';
@@ -3669,6 +3670,9 @@ export default function App() {
   // Extra scan counts accumulated while a barcode is being discovered.
   // When discovery completes, this many additional units are added to stock.
   const discoverPendingCountsRef = useRef({});
+  // Barcodes queued by a scan that adds stock (Add, Scan shopping, inventory),
+  // as opposed to one wanted only for the shopping list.
+  const discoverStockScanRef = useRef(new Set());
 
   // ---- Double-tap to collapse/expand all product groups -------------------
   const [allGroupsExpanded, setAllGroupsExpanded] = useState(true);
@@ -4171,7 +4175,15 @@ export default function App() {
     try {
       const discoverRes = await axios.post(
         `${SCRAPER_API}/discover`,
-        { barcode },
+        {
+          barcode,
+          // An older scraper ignores add_stock and always adds 1.
+          add_stock: discoverAddsStock({
+            shoppingAdds: pendingShoppingAddsRef.current[barcode] ?? 0,
+            extraScans: discoverPendingCountsRef.current[barcode] ?? 0,
+            stockScan: discoverStockScanRef.current.has(barcode),
+          }),
+        },
         { timeout: 120_000 },
       );
 
@@ -4211,6 +4223,7 @@ export default function App() {
         const recentsCount = pendingShoppingRecentsRef.current[barcode] ?? 0;
         delete discoverPendingCountsRef.current[barcode];
         delete pendingShoppingRecentsRef.current[barcode];
+        discoverStockScanRef.current.delete(barcode);
         if (extraCount > 0 && productId) {
           try {
             await axios.post(`${API_BASE}/stock/add`, {
@@ -4261,11 +4274,13 @@ export default function App() {
         delete discoverPendingCountsRef.current[barcode];
         delete pendingShoppingAddsRef.current[barcode];
         delete pendingShoppingRecentsRef.current[barcode];
+        discoverStockScanRef.current.delete(barcode);
         addToast(`Lookup timed out for ${barcode}. Check scraper logs.`, 'error');
       } else {
         delete discoverPendingCountsRef.current[barcode];
         delete pendingShoppingAddsRef.current[barcode];
         delete pendingShoppingRecentsRef.current[barcode];
+        discoverStockScanRef.current.delete(barcode);
         addToast(
           result?.error ?? `Product not found online (${barcode}).`,
           'error',
@@ -4286,6 +4301,7 @@ export default function App() {
       delete discoverPendingCountsRef.current[barcode];
       delete pendingShoppingAddsRef.current[barcode];
       delete pendingShoppingRecentsRef.current[barcode];
+      discoverStockScanRef.current.delete(barcode);
       addToast('Could not reach scraper.', 'error');
     } finally {
       isDiscoveringRef.current = false;
@@ -4360,6 +4376,7 @@ export default function App() {
       // Step 2: Route based on result
       if (!productKnown && scraperAvailable && !storageCheckFailed) {
         // Unknown product + scraper available → enqueue discover
+        discoverStockScanRef.current.add(barcode);
         if (!discoverQueueRef.current.includes(barcode)) {
           discoverQueueRef.current.push(barcode);
           setDiscoverQueue([...discoverQueueRef.current]);
@@ -4511,6 +4528,7 @@ export default function App() {
 
       if (!productKnown && scraperAvailable && !storageCheckFailed) {
         // Unknown product — enqueue discover so it becomes available on next scan
+        discoverStockScanRef.current.add(barcode);
         if (!discoverQueueRef.current.includes(barcode)) {
           discoverQueueRef.current.push(barcode);
           setDiscoverQueue([...discoverQueueRef.current]);
