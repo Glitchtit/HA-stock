@@ -8,6 +8,7 @@ import { receiptCommitLines, receiptCommitOutcome } from './receiptCommit.js';
 import { apiErrorText } from './apiError.js';
 import { discoverAddsStock, discoverToast } from './discoverStock.js';
 import { aisleFor } from './aisles.js';
+import { submitNote } from './quickAdd.js';
 import ShoppingAttributionModal from './components/ShoppingAttributionModal';
 import ShoppingReconcileModal from './components/ShoppingReconcileModal';
 import WhatsNewModal from './components/WhatsNewModal';
@@ -3011,11 +3012,18 @@ function ShoppingQuickAdd({
     reset();
     inputRef.current?.focus();
   };
-  const handleAddNote = () => {
+  // Keep the typed note when adding it fails; ignore repeat submits while
+  // one is in flight so a double Enter does not add the note twice.
+  const noteInFlightRef = useRef(false);
+  const handleAddNote = async () => {
     const text = query.trim();
-    if (!text) return;
-    onAddNote(text);
-    reset();
+    if (!text || noteInFlightRef.current) return;
+    noteInFlightRef.current = true;
+    try {
+      if (await submitNote(text, onAddNote)) reset();
+    } finally {
+      noteInFlightRef.current = false;
+    }
     inputRef.current?.focus();
   };
 
@@ -4825,7 +4833,7 @@ export default function App() {
 
   const handleAddProductToShoppingList = useCallback(
     async (product, { amount = 1, note = '' } = {}) => {
-      if (!product?.id) return;
+      if (!product?.id) return false;
       pendingMutations.current++;
       const tempId = -Date.now();
       const optimistic = {
@@ -4898,6 +4906,7 @@ export default function App() {
         });
         try { navigator.vibrate?.(30); } catch {}
         addToast(`🛒 ${product.name ?? 'Product'} added to shopping list`, 'success');
+        return true;
       } catch (err) {
         setShoppingList((prev) =>
           mergedIntoId != null
@@ -4910,6 +4919,7 @@ export default function App() {
           err?.response?.data?.detail ?? 'Failed to add.',
           'error',
         );
+        return false;
       } finally {
         pendingMutations.current = Math.max(0, pendingMutations.current - 1);
       }
@@ -5133,11 +5143,11 @@ export default function App() {
   const handleAddNoteToShoppingList = useCallback(
     async (text) => {
       const note = String(text || '').trim();
-      if (!note) return;
+      if (!note) return false;
       try {
         const id = await ensureNoteSentinel();
         if (id == null) throw new Error('No sentinel');
-        await handleAddProductToShoppingList(
+        return await handleAddProductToShoppingList(
           { id, name: note },
           { amount: 1, note },
         );
@@ -5146,6 +5156,7 @@ export default function App() {
           err?.response?.data?.detail ?? 'Failed to add the note.',
           'error',
         );
+        return false;
       }
     },
     [ensureNoteSentinel, handleAddProductToShoppingList, addToast],
