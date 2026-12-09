@@ -9,6 +9,7 @@ import { apiErrorText } from './apiError.js';
 import { discoverAddsStock, discoverToast } from './discoverStock.js';
 import { aisleFor } from './aisles.js';
 import { submitNote } from './quickAdd.js';
+import { daysUntil } from './days.js';
 import ShoppingAttributionModal from './components/ShoppingAttributionModal';
 import ShoppingReconcileModal from './components/ShoppingReconcileModal';
 import WhatsNewModal from './components/WhatsNewModal';
@@ -2446,7 +2447,6 @@ function UseSoonOverlay({
 
   const rows = useMemo(() => {
     const now = new Date();
-    now.setHours(0, 0, 0, 0);
     // Aggregate lots by (product_id, best_before_date) so e.g. three bread lots
     // all expiring on the same day collapse into one row showing "3 · expires X"
     // instead of three identical lines. The tap target is per-product anyway.
@@ -2478,10 +2478,7 @@ function UseSoonOverlay({
     }
     return Array.from(groups.values())
       .map((row) => {
-        const bb = new Date(row.best_before_date);
-        bb.setHours(0, 0, 0, 0);
-        const days = Math.round((bb - now) / (24 * 60 * 60 * 1000));
-        return { ...row, days_left: days };
+        return { ...row, days_left: daysUntil(row.best_before_date, now) };
       })
       .sort((a, b) => a.days_left - b.days_left);
   }, [entries, productById]);
@@ -6189,11 +6186,7 @@ export default function App() {
           {(() => {
             const urgent = (useSoonEntries || []).filter((e) => {
               if (!e.best_before_date) return false;
-              const bb = new Date(e.best_before_date);
-              bb.setHours(0, 0, 0, 0);
-              const today = new Date();
-              today.setHours(0, 0, 0, 0);
-              return (bb - today) / 86400000 <= 2;
+              return daysUntil(e.best_before_date) <= 2;
             }).length;
             if (urgent === 0 && (useSoonEntries || []).length === 0) return null;
             return (
