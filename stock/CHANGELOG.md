@@ -1,3 +1,10 @@
+## 2.14.15
+
+- Ready meals (Eineet) sort into their own aisle on the shopping list instead of falling to the end under Muut
+- A note typed into the shopping list's quick-add box stays there when adding it fails, so it can be sent again
+- The What's new popup appears again after an update (the installed app had been built without the changelog)
+- The red Use soon count in the header counts the same items the Use soon list marks red, also in the week the clocks change
+
 ## 2.14.14
 
 - Scanning a product that Stock does not know yet onto the shopping list no longer puts 1 in stock (needs a Scraper that supports this; an older one still stocks it)
