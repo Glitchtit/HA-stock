@@ -163,3 +163,18 @@ export function restoredToast(restoredRows, nameById) {
   const names = rowNames(restoredRows, nameById);
   return names.length ? `Back on the shopping list: ${names.join(', ')}` : '';
 }
+
+// True when Storage answered 404: the row is already gone (another phone
+// deleted it, a scan cleared it), so there is nothing to put back.
+export function rowAlreadyGone(err) {
+  return err?.response?.status === 404;
+}
+
+// The list to show after a failed delete: `prev` when the row is already gone
+// or a poll brought it back, else `removed` back at its old place.
+export function rollbackAfterDelete(prev, removed, index, err) {
+  if (rowAlreadyGone(err)) return prev;
+  if (prev.some((row) => row.id === removed.id)) return prev;
+  const at = typeof index === 'number' && index > 0 ? Math.min(index, prev.length) : 0;
+  return [...prev.slice(0, at), removed, ...prev.slice(at)];
+}

@@ -3,8 +3,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   basketToApply, busyRetryDelay, buyHintText, clearedToast, estimatedTotal, isRequirementRow,
-  normalizeShoppingRows, printRow, removeFromBasket, restoredToast, rowContext,
-  shownProduct, stepTarget, unknownBuyProducts, variantChips,
+  normalizeShoppingRows, printRow, removeFromBasket, restoredToast, rollbackAfterDelete,
+  rowAlreadyGone, rowContext, shownProduct, stepTarget, unknownBuyProducts, variantChips,
 } from './shoppingHints.js';
 
 const display = (dim, extra = {}) => ({ qty_text: '1', unit_abbr: null, unit_dimension: dim, ...extra });
@@ -158,4 +158,39 @@ test('a busy scraper is waited out for about 45 seconds, then the search gives u
   assert.equal(busyRetryDelay(0), 1500);
   assert.equal(busyRetryDelay(29), 1500);
   assert.equal(busyRetryDelay(30), null);
+});
+
+const httpError = (status) => ({ response: { status } });
+
+test('a 404 delete leaves the row gone', () => {
+  const prev = [{ id: 1 }];
+  assert.equal(rollbackAfterDelete(prev, { id: 2 }, 0, httpError(404)), prev);
+});
+
+test('a failed delete puts the row back where it was', () => {
+  const prev = [{ id: 1 }, { id: 2 }];
+  const out = rollbackAfterDelete(prev, { id: 9 }, 1, httpError(500));
+  assert.deepEqual(out, [{ id: 1 }, { id: 9 }, { id: 2 }]);
+});
+
+test('an unknown index puts the row back at the start or the end', () => {
+  const prev = [{ id: 1 }, { id: 2 }];
+  assert.deepEqual(rollbackAfterDelete(prev, { id: 9 }, undefined, httpError(500)),
+    [{ id: 9 }, { id: 1 }, { id: 2 }]);
+  assert.deepEqual(rollbackAfterDelete(prev, { id: 9 }, -1, httpError(500)),
+    [{ id: 9 }, { id: 1 }, { id: 2 }]);
+  assert.deepEqual(rollbackAfterDelete(prev, { id: 9 }, 99, httpError(500)),
+    [{ id: 1 }, { id: 2 }, { id: 9 }]);
+});
+
+test('a poll that already brought the row back is left as it is', () => {
+  const prev = [{ id: 9 }, { id: 1 }];
+  assert.equal(rollbackAfterDelete(prev, { id: 9 }, 1, httpError(500)), prev);
+});
+
+test('rowAlreadyGone is true only for a 404', () => {
+  assert.equal(rowAlreadyGone(httpError(404)), true);
+  assert.equal(rowAlreadyGone(httpError(500)), false);
+  assert.equal(rowAlreadyGone(new Error('network')), false);
+  assert.equal(rowAlreadyGone(undefined), false);
 });

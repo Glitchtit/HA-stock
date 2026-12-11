@@ -15,8 +15,9 @@ import ShoppingReconcileModal from './components/ShoppingReconcileModal';
 import WhatsNewModal from './components/WhatsNewModal';
 import {
   basketToApply, busyRetryDelay, buyHintText, clearedToast, estimatedTotal as estimateShoppingTotal,
-  isRequirementRow, normalizeShoppingRows, printRow, removeFromBasket, restoredToast, rowContext,
-  shownProduct, stepTarget, unknownBuyProducts, variantChips,
+  isRequirementRow, normalizeShoppingRows, printRow, removeFromBasket, restoredToast,
+  rollbackAfterDelete, rowAlreadyGone, rowContext, shownProduct, stepTarget,
+  unknownBuyProducts, variantChips,
 } from './shoppingHints';
 
 // ---------------------------------------------------------------------------
@@ -5224,15 +5225,21 @@ export default function App() {
       if (!item?.id || item.id < 0) return;
       pendingMutations.current++;
       const removed = item;
-      setShoppingList((prev) => prev.filter((row) => row.id !== item.id));
+      let index;
+      setShoppingList((prev) => {
+        index = prev.findIndex((row) => row.id === item.id);
+        return prev.filter((row) => row.id !== item.id);
+      });
       try {
         await axios.delete(`${API_BASE}/shopping-list/${item.id}`);
       } catch (err) {
-        setShoppingList((prev) => [removed, ...prev]);
-        addToast(
-          err?.response?.data?.detail ?? 'Failed to remove.',
-          'error',
-        );
+        setShoppingList((prev) => rollbackAfterDelete(prev, removed, index, err));
+        if (!rowAlreadyGone(err)) {
+          addToast(
+            err?.response?.data?.detail ?? 'Failed to remove.',
+            'error',
+          );
+        }
       } finally {
         pendingMutations.current = Math.max(0, pendingMutations.current - 1);
       }
