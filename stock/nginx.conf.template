@@ -11,12 +11,15 @@ http {
     default_type  application/octet-stream;
     sendfile      on;
     tcp_nopush    on;
+    # Receipt photos are posted as base64 JSON (3-7 MB); same limit as Storage.
+    client_max_body_size 20m;
 
     # ── Conditional access logging ────────────────────────────────────
-    # When debug mode is off, suppress routine successful polling
-    # requests (stock, locations, product_groups) and static assets
-    # to keep the log clean.  Errors and meaningful actions (scans,
-    # consumes, discovers) are always logged.
+    # When debug mode is off, suppress routine successful GET polling
+    # requests (stock, product-groups, locations, products,
+    # shopping-list) and static assets to keep the log clean.  Errors
+    # and stock changes (adds, consumes, opens, scans) are always
+    # logged.
 
     # 1 = error/redirect response
     map $status $is_error {
@@ -25,10 +28,10 @@ http {
     }
 
     # 1 = routine polling endpoint or static asset
-    map $request_uri $is_routine {
-        default                                                   0;
-        ~^/api/storage/(stock|product-groups|locations)            1;
-        ~\.(js|css|png|jpg|jpeg|gif|ico|svg|woff|woff2|ttf|eot)(\?|$)     1;
+    map "$request_method:$request_uri" $is_routine {
+        default                                                                          0;
+        ~^GET:/api/storage/(stock|product-groups|locations|products|shopping-list)(\?|$)  1;
+        ~^GET:[^?]*\.(js|css|png|jpg|jpeg|gif|ico|svg|woff|woff2|ttf|eot)(\?|$)          1;
     }
 
     # Combine: suppress routine+success when not in debug mode.
