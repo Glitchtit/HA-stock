@@ -11,6 +11,8 @@ http {
     default_type  application/octet-stream;
     sendfile      on;
     tcp_nopush    on;
+    # Receipt photos are posted as base64 JSON (3-7 MB); same limit as Storage.
+    client_max_body_size 20m;
 
     # ── Conditional access logging ────────────────────────────────────
     # When debug mode is off, suppress routine successful polling
