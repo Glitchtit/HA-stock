@@ -1,3 +1,9 @@
+## 2.14.16
+
+- Receipt photos larger than 1 MB reach Storage instead of being refused as too large by Stock
+- Deleting a shopping-list row that another phone already removed no longer shows an error or leaves a ghost row; when a delete fails, the row returns to its old place instead of the top
+- The add-on log shows adds, consumes and opens again and no longer fills with the 30-second refresh
+
 ## 2.14.15
 
 - Ready meals (Eineet) sort into their own aisle on the shopping list instead of falling to the end under Muut
