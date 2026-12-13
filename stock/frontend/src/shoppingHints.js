@@ -178,3 +178,11 @@ export function rollbackAfterDelete(prev, removed, index, err) {
   const at = typeof index === 'number' && index > 0 ? Math.min(index, prev.length) : 0;
   return [...prev.slice(0, at), removed, ...prev.slice(at)];
 }
+
+// The list to show after a failed update of row `itemId`: the optimistic
+// change undone with `rollback` (applied to every row), and the row itself
+// dropped when Storage answered 404 (bought or removed on another phone).
+export function afterRowUpdateFailed(prev, itemId, rollback, err) {
+  const rows = rowAlreadyGone(err) ? prev.filter((row) => row.id !== itemId) : prev;
+  return rows.map(rollback);
+}
