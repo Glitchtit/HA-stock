@@ -10,6 +10,7 @@ import { discoverAddsStock, discoverToast } from './discoverStock.js';
 import { aisleFor } from './aisles.js';
 import { submitNote } from './quickAdd.js';
 import { daysUntil } from './days.js';
+import { scraperProbeDelay } from './scraperProbe.js';
 import ShoppingAttributionModal from './components/ShoppingAttributionModal';
 import ShoppingReconcileModal from './components/ShoppingReconcileModal';
 import WhatsNewModal from './components/WhatsNewModal';
@@ -3836,18 +3837,25 @@ export default function App() {
   }, [storageReady, fetchStockData, applyStockData]);
 
   // ---- Scraper availability check -----------------------------------------
-  // Probe the scraper addon once on mount.  If it responds, the barcode
+  // Probe the scraper addon on mount, and again every 30 s until it answers
+  // configured (it may still be starting).  If it responds, the barcode
   // scan flow will auto-trigger discover for missing products.
   useEffect(() => {
+    const delay = scraperProbeDelay(scraperAvailable);
+    if (delay === null) return undefined;
     let cancelled = false;
-    axios
-      .get(`${SCRAPER_API}/config`, { timeout: 5000 })
-      .then((res) => {
-        if (!cancelled && res.data?.configured) setScraperAvailable(true);
-      })
-      .catch(() => {});  // scraper not installed / unreachable — silently disable
-    return () => { cancelled = true; };
-  }, []);
+    const probe = () => {
+      axios
+        .get(`${SCRAPER_API}/config`, { timeout: 5000 })
+        .then((res) => {
+          if (!cancelled && res.data?.configured) setScraperAvailable(true);
+        })
+        .catch(() => {});  // scraper not installed / unreachable — silently disable
+    };
+    probe();
+    const timer = setInterval(probe, delay);
+    return () => { cancelled = true; clearInterval(timer); };
+  }, [scraperAvailable]);
 
   // ---- Refresh stock data helper -------------------------------------------
   const refreshStock = useCallback(async () => {
@@ -4437,10 +4445,9 @@ export default function App() {
         clearInactivityTimer();
         await Promise.allSettled([...invPendingScansRef.current]);
         const counts = inventoryCountsRef.current;
-        const countedPids = new Set(Object.keys(counts).map(Number));
-        let stockRows = stockItems;
 
         if (scanned > 0) {
+          let stockRows;
           try {
             const resp = await axios.get(`${API_BASE}/stock`);
             stockRows = Array.isArray(resp.data) ? resp.data : [];
@@ -4479,19 +4486,6 @@ export default function App() {
 
         setShowInventoryScanner(false);
 
-        // Trigger incremental optimize for products in stock that weren't scanned
-        const unscannedInStock = stockRows.some(
-          (item) => parseFloat(item.amount) > 0 && !countedPids.has(item.product_id),
-        );
-        if (unscannedInStock && scraperAvailable) {
-          try {
-            await axios.post(`${SCRAPER_API}/optimize`, { incremental: true });
-            addToast('Running incremental optimize for unscanned products…', 'info');
-          } catch {
-            // Non-fatal — optimizer may already be running
-          }
-        }
-
         // Reset inventory state
         inventoryCountsRef.current = {};
         inventoryNamesRef.current = {};
@@ -4505,7 +4499,7 @@ export default function App() {
 
       await refreshStock();
     },
-    [addToast, refreshStock, scraperAvailable, stockItems, clearInactivityTimer],
+    [addToast, refreshStock, clearInactivityTimer],
   );
 
   // ---- Shopping-list scan handler (single-fire) ----------------------------
