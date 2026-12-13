@@ -4445,10 +4445,9 @@ export default function App() {
         clearInactivityTimer();
         await Promise.allSettled([...invPendingScansRef.current]);
         const counts = inventoryCountsRef.current;
-        const countedPids = new Set(Object.keys(counts).map(Number));
-        let stockRows = stockItems;
 
         if (scanned > 0) {
+          let stockRows;
           try {
             const resp = await axios.get(`${API_BASE}/stock`);
             stockRows = Array.isArray(resp.data) ? resp.data : [];
@@ -4487,19 +4486,6 @@ export default function App() {
 
         setShowInventoryScanner(false);
 
-        // Trigger incremental optimize for products in stock that weren't scanned
-        const unscannedInStock = stockRows.some(
-          (item) => parseFloat(item.amount) > 0 && !countedPids.has(item.product_id),
-        );
-        if (unscannedInStock && scraperAvailable) {
-          try {
-            await axios.post(`${SCRAPER_API}/optimize`, { incremental: true });
-            addToast('Running incremental optimize for unscanned products…', 'info');
-          } catch {
-            // Non-fatal — optimizer may already be running
-          }
-        }
-
         // Reset inventory state
         inventoryCountsRef.current = {};
         inventoryNamesRef.current = {};
@@ -4513,7 +4499,7 @@ export default function App() {
 
       await refreshStock();
     },
-    [addToast, refreshStock, scraperAvailable, stockItems, clearInactivityTimer],
+    [addToast, refreshStock, clearInactivityTimer],
   );
 
   // ---- Shopping-list scan handler (single-fire) ----------------------------
