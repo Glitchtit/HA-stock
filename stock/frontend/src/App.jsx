@@ -10,6 +10,7 @@ import { discoverAddsStock, discoverToast } from './discoverStock.js';
 import { aisleFor } from './aisles.js';
 import { submitNote } from './quickAdd.js';
 import { daysUntil } from './days.js';
+import { scraperProbeDelay } from './scraperProbe.js';
 import ShoppingAttributionModal from './components/ShoppingAttributionModal';
 import ShoppingReconcileModal from './components/ShoppingReconcileModal';
 import WhatsNewModal from './components/WhatsNewModal';
@@ -3836,18 +3837,25 @@ export default function App() {
   }, [storageReady, fetchStockData, applyStockData]);
 
   // ---- Scraper availability check -----------------------------------------
-  // Probe the scraper addon once on mount.  If it responds, the barcode
+  // Probe the scraper addon on mount, and again every 30 s until it answers
+  // configured (it may still be starting).  If it responds, the barcode
   // scan flow will auto-trigger discover for missing products.
   useEffect(() => {
+    const delay = scraperProbeDelay(scraperAvailable);
+    if (delay === null) return undefined;
     let cancelled = false;
-    axios
-      .get(`${SCRAPER_API}/config`, { timeout: 5000 })
-      .then((res) => {
-        if (!cancelled && res.data?.configured) setScraperAvailable(true);
-      })
-      .catch(() => {});  // scraper not installed / unreachable — silently disable
-    return () => { cancelled = true; };
-  }, []);
+    const probe = () => {
+      axios
+        .get(`${SCRAPER_API}/config`, { timeout: 5000 })
+        .then((res) => {
+          if (!cancelled && res.data?.configured) setScraperAvailable(true);
+        })
+        .catch(() => {});  // scraper not installed / unreachable — silently disable
+    };
+    probe();
+    const timer = setInterval(probe, delay);
+    return () => { cancelled = true; clearInterval(timer); };
+  }, [scraperAvailable]);
 
   // ---- Refresh stock data helper -------------------------------------------
   const refreshStock = useCallback(async () => {
