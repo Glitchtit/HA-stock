@@ -1,3 +1,8 @@
+## 2.14.18
+
+- If Scraper starts after Stock is opened, online search turns on within about 30 seconds instead of only after a reload
+- Finishing an inventory count no longer sends a request to a Scraper job that was removed (it always failed and did nothing)
+
 ## 2.14.17
 
 - After a reboot Stock waits for Storage instead of showing an empty list and wiping its offline copy
