@@ -174,7 +174,7 @@ _detect_print() {
     echo "${_url}"
 }
 
-_STORAGE_FALLBACK="http://localhost:8099"
+_STORAGE_FALLBACK="http://127.0.0.1:1"
 _SCRAPER_PLACEHOLDER="http://127.0.0.1:1"
 STORAGE_AUTODETECT=0
 SCRAPER_AUTODETECT=0

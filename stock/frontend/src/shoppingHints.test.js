@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  basketToApply, busyRetryDelay, buyHintText, clearedToast, estimatedTotal, isRequirementRow,
+  afterRowUpdateFailed, basketToApply, busyRetryDelay, buyHintText, clearedToast, estimatedTotal, isRequirementRow,
   normalizeShoppingRows, printRow, removeFromBasket, restoredToast, rollbackAfterDelete,
   rowAlreadyGone, rowContext, shownProduct, stepTarget, unknownBuyProducts, variantChips,
 } from './shoppingHints.js';
@@ -193,4 +193,25 @@ test('rowAlreadyGone is true only for a 404', () => {
   assert.equal(rowAlreadyGone(httpError(500)), false);
   assert.equal(rowAlreadyGone(new Error('network')), false);
   assert.equal(rowAlreadyGone(undefined), false);
+});
+
+test('an update of a row that is already gone drops the row', () => {
+  const prev = [{ id: 1, done: false }, { id: 2, done: true }];
+  const undo = (row) => (row.id === 2 ? { ...row, done: false } : row);
+  assert.deepEqual(afterRowUpdateFailed(prev, 2, undo, httpError(404)), [{ id: 1, done: false }]);
+});
+
+test('a failed update of a row puts the previous row back', () => {
+  const prev = [{ id: 1, amount: 3 }, { id: 2, amount: 1 }];
+  const undo = (row) => (row.id === 1 ? { ...row, amount: 2 } : row);
+  const expected = [{ id: 1, amount: 2 }, { id: 2, amount: 1 }];
+  assert.deepEqual(afterRowUpdateFailed(prev, 1, undo, httpError(500)), expected);
+  assert.deepEqual(afterRowUpdateFailed(prev, 1, undo, new Error('Network Error')), expected);
+});
+
+test('a pin on a row that is gone is undone on the product\'s other rows', () => {
+  const prev = [{ id: 1, product_id: 7, pinned: true }, { id: 2, product_id: 7, pinned: true }];
+  const undo = (row) => (row.product_id === 7 ? { ...row, pinned: false } : row);
+  assert.deepEqual(afterRowUpdateFailed(prev, 1, undo, httpError(404)),
+    [{ id: 2, product_id: 7, pinned: false }]);
 });

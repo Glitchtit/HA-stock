@@ -15,7 +15,7 @@ import ShoppingReconcileModal from './components/ShoppingReconcileModal';
 import WhatsNewModal from './components/WhatsNewModal';
 import {
   basketToApply, busyRetryDelay, buyHintText, clearedToast, estimatedTotal as estimateShoppingTotal,
-  isRequirementRow, normalizeShoppingRows, printRow, removeFromBasket, restoredToast,
+  afterRowUpdateFailed, isRequirementRow, normalizeShoppingRows, printRow, removeFromBasket, restoredToast,
   rollbackAfterDelete, rowAlreadyGone, rowContext, shownProduct, stepTarget,
   unknownBuyProducts, variantChips,
 } from './shoppingHints';
@@ -5172,14 +5172,15 @@ export default function App() {
         await axios.put(`${API_BASE}/shopping-list/${item.id}`, { done: next });
       } catch (err) {
         setShoppingList((prev) =>
-          prev.map((row) =>
-            row.id === item.id ? { ...row, done: item.done } : row,
-          ),
+          afterRowUpdateFailed(prev, item.id, (row) =>
+            row.id === item.id ? { ...row, done: item.done } : row, err),
         );
-        addToast(
-          err?.response?.data?.detail ?? 'Failed to update.',
-          'error',
-        );
+        if (!rowAlreadyGone(err)) {
+          addToast(
+            err?.response?.data?.detail ?? 'Failed to update.',
+            'error',
+          );
+        }
       } finally {
         pendingMutations.current = Math.max(0, pendingMutations.current - 1);
       }
@@ -5203,16 +5204,17 @@ export default function App() {
         await axios.put(`${API_BASE}/shopping-list/${item.id}`, { pinned: next });
       } catch (err) {
         setShoppingList((prev) =>
-          prev.map((row) =>
+          afterRowUpdateFailed(prev, item.id, (row) =>
             row.product_id === item.product_id
               ? { ...row, pinned: item.pinned }
-              : row,
-          ),
+              : row, err),
         );
-        addToast(
-          err?.response?.data?.detail ?? 'Failed to update.',
-          'error',
-        );
+        if (!rowAlreadyGone(err)) {
+          addToast(
+            err?.response?.data?.detail ?? 'Failed to update.',
+            'error',
+          );
+        }
       } finally {
         pendingMutations.current = Math.max(0, pendingMutations.current - 1);
       }
@@ -5268,11 +5270,14 @@ export default function App() {
         const [updated] = normalizeShoppingRows([resp.data]);
         setShoppingList((prev) => prev.map((row) => (row.id === item.id ? updated : row)));
       } catch (err) {
-        setShoppingList((prev) => prev.map((row) => (row.id === item.id ? previous : row)));
-        addToast(
-          err?.response?.data?.detail ?? 'Failed to update.',
-          'error',
-        );
+        setShoppingList((prev) => afterRowUpdateFailed(prev, item.id,
+          (row) => (row.id === item.id ? previous : row), err));
+        if (!rowAlreadyGone(err)) {
+          addToast(
+            err?.response?.data?.detail ?? 'Failed to update.',
+            'error',
+          );
+        }
       } finally {
         pendingMutations.current = Math.max(0, pendingMutations.current - 1);
       }
