@@ -77,3 +77,26 @@ test('the 30-second GET polling and static assets are hidden as routine', () => 
     );
   }
 });
+
+// When Storage is not found at start-up, the run script points STORAGE_URL at
+// a fallback. If that fallback is Stock's own nginx, /api/storage/health is
+// answered by `location /` with index.html and 200, so the app skips
+// 'Waiting for Storage', reads empty lists and overwrites its offline copy.
+// The fallback must be a dead port so nginx answers 502 instead.
+const RUN_SCRIPT = readFileSync(
+  new URL('../../rootfs/etc/s6-overlay/s6-rc.d/stock/run', import.meta.url),
+  'utf8',
+);
+
+test('Storage fallback URL is not a port Stock\'s own nginx listens on', () => {
+  const fallbackMatch = RUN_SCRIPT.match(/^_STORAGE_FALLBACK="([^"]+)"$/m);
+  assert.ok(fallbackMatch, '_STORAGE_FALLBACK="..." is missing from the stock run script');
+  const fallback = new URL(fallbackMatch[1]);
+  const ownPorts = [...NGINX_TEMPLATE.matchAll(/listen\s+(\d+);/g)].map((m) => m[1]);
+  assert.ok(ownPorts.length > 0, 'no listen <port>; found in stock/nginx.conf.template');
+  const local = ['localhost', '127.0.0.1', '0.0.0.0', '[::1]'].includes(fallback.hostname);
+  assert.ok(
+    !(local && ownPorts.includes(fallback.port)),
+    `_STORAGE_FALLBACK ${fallbackMatch[1]} is Stock's own nginx (listen ${ownPorts.join(', ')})`,
+  );
+});
