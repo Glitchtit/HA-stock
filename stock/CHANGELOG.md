@@ -1,3 +1,8 @@
+## 2.14.17
+
+- After a reboot Stock waits for Storage instead of showing an empty list and wiping its offline copy
+- Ticking, pinning or changing the amount of a shopping-list row that another phone already bought or removed makes the row disappear instead of showing "item not found"
+
 ## 2.14.16
 
 - Receipt photos larger than 1 MB reach Storage instead of being refused as too large by Stock
