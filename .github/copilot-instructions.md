@@ -13,6 +13,8 @@ Request flow: **HA Ingress → nginx (port 8099) → React SPA / Storage API pro
 - nginx proxy routes:
   - `/api/storage/*` → Storage API (HA-Storage add-on)
   - `/api/scraper/*` → Scraper add-on (for product discovery, optional)
+  - `/api/chores/*` → HA-Chores API (shopping-attribution modal, optional)
+  - `/api/print/*` → HA-print API (shopping-list receipt printing, optional)
 - The React app reads `<meta name="ingress-path">` at startup to prefix all API calls, making URLs work both inside HA ingress and standalone.
 
 The Dockerfile is a **multi-stage build**: Node 20 builds the React frontend, then the HA base image runs nginx.
@@ -21,13 +23,15 @@ The Dockerfile is a **multi-stage build**: Node 20 builds the React frontend, th
 
 ```json
 {
-  "storage_url": "http://localhost:8099",
+  "storage_url": "url?",
   "scraper_url": "url?",
-  "debug": false
+  "chores_url": "str?",
+  "print_url": "str?",
+  "debug": "bool?"
 }
 ```
 
-All data access goes through HA-Storage.
+Only `debug` has a default (`false`). The four URLs are optional overrides: left empty, the `run` script auto-detects each add-on by container hostname or the Supervisor API, and retries in the background every 30 s until it answers. `localhost:8099` is Stock's own nginx, never Storage. All data access goes through HA-Storage.
 
 ## Development Commands
 
