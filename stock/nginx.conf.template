@@ -31,6 +31,7 @@ http {
     map "$request_method:$request_uri" $is_routine {
         default                                                                          0;
         ~^GET:/api/storage/(stock|product-groups|locations|products|shopping-list)(\?|$)  1;
+        ~^GET:/api/scraper/config(\?|$)                                                  1;
         ~^GET:[^?]*\.(js|css|png|jpg|jpeg|gif|ico|svg|woff|woff2|ttf|eot)(\?|$)          1;
     }
 
