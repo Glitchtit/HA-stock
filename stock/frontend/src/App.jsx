@@ -3837,13 +3837,15 @@ export default function App() {
   }, [storageReady, fetchStockData, applyStockData]);
 
   // ---- Scraper availability check -----------------------------------------
-  // Probe the scraper addon on mount, and again every 30 s until it answers
-  // configured (it may still be starting).  If it responds, the barcode
-  // scan flow will auto-trigger discover for missing products.
+  // Probe the scraper addon on mount, and again after 30 s, then doubling up
+  // to every 10 minutes until it answers configured (it may still be
+  // starting).  If it responds, the barcode scan flow will auto-trigger
+  // discover for missing products.
   useEffect(() => {
     const delay = scraperProbeDelay(scraperAvailable);
     if (delay === null) return undefined;
     let cancelled = false;
+    let attempt = 0;
     const probe = () => {
       axios
         .get(`${SCRAPER_API}/config`, { timeout: 5000 })
@@ -3852,9 +3854,13 @@ export default function App() {
         })
         .catch(() => {});  // scraper not installed / unreachable — silently disable
     };
+    let timer;
+    const schedule = () => {
+      timer = setTimeout(() => { probe(); schedule(); }, scraperProbeDelay(false, attempt++));
+    };
     probe();
-    const timer = setInterval(probe, delay);
-    return () => { cancelled = true; clearInterval(timer); };
+    schedule();
+    return () => { cancelled = true; clearTimeout(timer); };
   }, [scraperAvailable]);
 
   // ---- Refresh stock data helper -------------------------------------------

@@ -78,6 +78,18 @@ test('the 30-second GET polling and static assets are hidden as routine', () => 
   }
 });
 
+test('the Scraper config poll is hidden as routine, but a POST to it is logged', () => {
+  const { rules } = parseRoutineMap(NGINX_TEMPLATE);
+  assert.ok(
+    rules.some((rule) => rule.test('GET:/api/scraper/config')),
+    'GET:/api/scraper/config should be routine (some $is_routine rule matches it)',
+  );
+  assert.ok(
+    rules.every((rule) => !rule.test('POST:/api/scraper/config')),
+    'POST:/api/scraper/config should be logged (no $is_routine rule matches it)',
+  );
+});
+
 // When Storage is not found at start-up, the run script points STORAGE_URL at
 // a fallback. If that fallback is Stock's own nginx, /api/storage/health is
 // answered by `location /` with index.html and 200, so the app skips

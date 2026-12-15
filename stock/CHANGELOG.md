@@ -1,3 +1,7 @@
+## 2.14.19
+
+- Without Scraper, Stock checks for it less and less often (up to every 10 minutes) instead of every 30 seconds, and the check is no longer logged when it succeeds
+
 ## 2.14.18
 
 - If Scraper starts after Stock is opened, online search turns on within about 30 seconds instead of only after a reload
