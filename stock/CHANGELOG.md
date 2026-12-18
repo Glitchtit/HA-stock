@@ -1,3 +1,7 @@
+## 2.14.20
+
+- The "Use soon" list reloads only when the stock changes (or the day changes) instead of every 30 seconds, so the add-on log no longer fills with its request
+
 ## 2.14.19
 
 - Without Scraper, Stock checks for it less and less often (up to every 10 minutes) instead of every 30 seconds, and the check is no longer logged when it succeeds
