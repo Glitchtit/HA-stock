@@ -11,6 +11,7 @@ import { aisleFor } from './aisles.js';
 import { submitNote } from './quickAdd.js';
 import { daysUntil } from './days.js';
 import { scraperProbeDelay } from './scraperProbe.js';
+import { stockSignature } from './useSoonSignature.js';
 import ShoppingAttributionModal from './components/ShoppingAttributionModal';
 import ShoppingReconcileModal from './components/ShoppingReconcileModal';
 import WhatsNewModal from './components/WhatsNewModal';
@@ -3640,8 +3641,8 @@ export default function App() {
   // ---- Near-expiry stock entries → ⏳ Use soon header badge + overlay -----
   // Single call to /stock/entries?expiring_within_days=N — as of HA-Storage 0.9.4
   // this filter has no lower bound, so already-expired lots are included.
-  // Refetched on app load, when the overlay opens, and whenever stockItems
-  // changes — the latter keeps the badge in sync after a consume or restock.
+  // Refetched on app load and whenever the stock content or the date changes
+  // (useSoonKey) — that keeps the badge in sync after a consume or restock.
   const fetchUseSoon = useCallback(async () => {
     try {
       const resp = await axios.get(`${API_BASE}/stock/entries`, {
@@ -3653,9 +3654,14 @@ export default function App() {
     }
   }, []);
 
+  // Local date as YYYY-MM-DD (toISOString would be UTC).
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const useSoonKey = useMemo(() => stockSignature(stockItems, today), [stockItems, today]);
+
   useEffect(() => {
     fetchUseSoon();
-  }, [fetchUseSoon, stockItems]);
+  }, [fetchUseSoon, useSoonKey]);
 
   // Compute Suositukset: walk consume history newest-first, pick first 5
   // unique products that:
