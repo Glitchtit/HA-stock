@@ -3442,6 +3442,7 @@ export default function App() {
   // and when the main stock data refreshes, so the header badge stays current.
   const [useSoonEntries, setUseSoonEntries] = useState([]);
   const [showUseSoon, setShowUseSoon] = useState(false);
+  const [useSoonWrites, setUseSoonWrites] = useState(0);
   // Receipt OCR modal state — opened from the Scan picker.
   const [showReceipt, setShowReceipt] = useState(false);
   // Favourite product groups — IDs stored as strings so __ungrouped__ and
@@ -3657,7 +3658,7 @@ export default function App() {
   // Local date as YYYY-MM-DD (toISOString would be UTC).
   const now = new Date();
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  const useSoonKey = useMemo(() => stockSignature(stockItems, today), [stockItems, today]);
+  const useSoonKey = useMemo(() => stockSignature(stockItems, today, useSoonWrites), [stockItems, today, useSoonWrites]);
 
   useEffect(() => {
     fetchUseSoon();
@@ -5491,6 +5492,7 @@ export default function App() {
             { product_id: productId, amount: 1 },
           );
           refreshShoppingList();
+          setUseSoonWrites((n) => n + 1);
         } catch (err) {
           // Rollback on failure
           setStockItems((prev) => {
@@ -5715,6 +5717,7 @@ export default function App() {
           product_id: productId,
           amount: 1,
         });
+        setUseSoonWrites((n) => n + 1);
       } catch (err) {
         setStockItems((prev) =>
           prev.map((item) =>
@@ -5783,6 +5786,7 @@ export default function App() {
       try {
         await post(`${API_BASE}/stock/consume`, { product_id: productId, amount: 1 });
         refreshShoppingList();
+        setUseSoonWrites((n) => n + 1);
       } catch (err) {
         setStockItems((prev) => {
           const existing = prev.find((i) => i.product_id === productId);
@@ -5848,6 +5852,7 @@ export default function App() {
           { product_id: productId, amount: consumeAmount },
         );
         refreshShoppingList();
+        setUseSoonWrites((n) => n + 1);
       } catch (err) {
         setStockItems((prev) => [...prev, originalItem]);
         addToast(
@@ -5911,6 +5916,7 @@ export default function App() {
             product_id: productId,
             amount: 1,
           });
+          setUseSoonWrites((n) => n + 1);
         } catch (err) {
           setStockItems((prev) =>
             prev.map((item) =>
@@ -5976,6 +5982,7 @@ export default function App() {
         delete pendingConsumes.current[toastId];
         try {
           await post(`${API_BASE}/stock/open`, { product_id: productId, amount: 1 });
+          setUseSoonWrites((n) => n + 1);
         } catch (err) {
           setStockItems((prev) =>
             prev.map((item) =>
@@ -6059,6 +6066,7 @@ export default function App() {
           spoiled: true,
         });
         refreshShoppingList();
+        setUseSoonWrites((n) => n + 1);
       } catch (err) {
         setStockItems((prev) => {
           const existing = prev.find((i) => i.product_id === productId);
