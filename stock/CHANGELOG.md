@@ -1,3 +1,7 @@
+## 2.14.21
+
+- "Use soon" updates again after you use up, add, open or spoil something
+
 ## 2.14.20
 
 - The "Use soon" list reloads only when the stock changes (or the day changes) instead of every 30 seconds, so the add-on log no longer fills with its request
