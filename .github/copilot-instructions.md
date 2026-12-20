@@ -44,6 +44,8 @@ npm run build      # production build to dist/
 npm test           # unit tests for the pure helpers in src/*.js (node --test)
 ```
 
+CI (`.github/workflows/build.yml`) runs `npm ci && npm test` here and builds the add-on image on every pull request.
+
 ## Key Conventions
 
 - **Mostly single-file React app**: Most of the UI and API logic lives in `App.jsx`. A few components live in `src/components/` (HardwareScanInput, ShoppingAttributionModal, ShoppingReconcileModal, WhatsNewModal), and pure, tested helpers live in `src/*.js` (tests in `src/*.test.js`).
