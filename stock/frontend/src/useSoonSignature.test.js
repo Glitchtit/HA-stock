@@ -39,7 +39,15 @@ test('same items on a different day give a different signature', () => {
 });
 
 test('non-array input does not throw', () => {
-  assert.equal(stockSignature(undefined, today), today);
-  assert.equal(stockSignature(null, today), today);
-  assert.equal(stockSignature({ a: 1 }, today), today);
+  assert.equal(stockSignature(undefined, today), `${today}#0`);
+  assert.equal(stockSignature(null, today), `${today}#0`);
+  assert.equal(stockSignature({ a: 1 }, today), `${today}#0`);
+});
+
+test('signature changes when the write counter changes', () => {
+  assert.notEqual(stockSignature(base, today, 1), stockSignature(base, today, 0));
+});
+
+test('default write counter is 0', () => {
+  assert.equal(stockSignature(base, today), stockSignature(base, today, 0));
 });
