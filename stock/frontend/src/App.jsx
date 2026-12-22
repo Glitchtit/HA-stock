@@ -4137,6 +4137,7 @@ export default function App() {
               product_id: productId,
               amount: pendingShop,
             });
+            refreshShoppingList();
             addToast(`🛒 ${name} added to shopping list`, 'success');
           } catch (err) {
             addToast(
@@ -4190,7 +4191,7 @@ export default function App() {
       // Queue drained — refresh stock to show any newly discovered products
       refreshStock();
     }
-  }, [addToast, refreshStock, pushRecent]);
+  }, [addToast, refreshStock, pushRecent, refreshShoppingList]);
 
   // ---- Barcode scan handler ------------------------------------------------
   // Called for each barcode scan (single or continuous mode).
@@ -4551,6 +4552,7 @@ export default function App() {
             product_id: foundProduct.id,
             amount: 1,
           });
+          refreshShoppingList();
           addToast(
             `🛒 ${foundProduct.name ?? barcode} added to shopping list`,
             'success',
@@ -4593,7 +4595,7 @@ export default function App() {
         );
       }
     },
-    [addToast, scraperAvailable, processDiscoverQueue, pushRecent],
+    [addToast, scraperAvailable, processDiscoverQueue, pushRecent, refreshShoppingList],
   );
 
   const handleShoppingListClose = useCallback(() => {
