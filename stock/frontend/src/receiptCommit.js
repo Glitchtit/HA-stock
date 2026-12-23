@@ -29,6 +29,22 @@ export function receiptCommitLines(lines, overrides) {
   });
 }
 
+// Storage's commit errors with `Line <n>: ` turned into the receipt text the
+// user sees, so the error box names the row instead of a posted-line index.
+// errors: the `errors` array in Storage's commit answer; may be undefined/null.
+export function receiptCommitErrorText(lines, overrides, errors) {
+  if (!errors) return [];
+  const posted = commitTargets(lines, overrides);
+  return errors.map((err) => {
+    const m = /^Line (\d+):\s*(.*)$/s.exec(String(err));
+    if (!m || Number(m[1]) >= posted.length) return String(err);
+    const { line, idx } = posted[Number(m[1])];
+    const raw = (line?.raw_text || '').trim();
+    const label = raw || `Row ${idx + 1}`;
+    return `${label}: ${m[2]}`;
+  });
+}
+
 // Which parsed lines failed and which were added, from Storage's commit errors.
 // errors: the `errors` array in Storage's commit answer (each string starts
 // with `Line <idx>: ` where <idx> is the 0-based index into the posted

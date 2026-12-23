@@ -4,7 +4,7 @@ import { Html5Qrcode } from 'html5-qrcode';
 import { HardwareScanInput } from './components/HardwareScanInput';
 import { groupCount, qtyText, stockText } from './stockFormat.js';
 import { countsToKeep, inventoryAdjustments, scanUnits } from './inventoryCount.js';
-import { receiptCommitLines, receiptCommitOutcome } from './receiptCommit.js';
+import { receiptCommitLines, receiptCommitOutcome, receiptCommitErrorText } from './receiptCommit.js';
 import { apiErrorText } from './apiError.js';
 import { discoverAddsStock, discoverToast } from './discoverStock.js';
 import { aisleFor } from './aisles.js';
@@ -2673,7 +2673,7 @@ function ReceiptModal({ products, onClose, onCommitted, onToast }) {
           }
           return next;
         });
-        const errText = (body.errors || []).join('\n');
+        const errText = receiptCommitErrorText(parsed.lines, overrides, body.errors).join('\n');
         setError(errText || `${body.failed} line(s) failed to add.`);
         setPhase('review');
         return;
