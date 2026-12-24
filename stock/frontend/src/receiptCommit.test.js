@@ -1,7 +1,7 @@
 // Run with `npm test` (node's built-in test runner; no extra dependencies).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { receiptCommitLines, receiptCommitOutcome } from './receiptCommit.js';
+import { receiptCommitLines, receiptCommitOutcome, receiptCommitErrorText } from './receiptCommit.js';
 
 const ov = (productId, extra = {}) => ({ ignored: false, qty: 1, productId, unitId: 3, ...extra });
 
@@ -62,6 +62,40 @@ test('errors without the Line N: prefix and out-of-range indices are ignored', (
     ]),
     { failed: [0], succeeded: [1] },
   );
+});
+
+test('commit errors name the receipt line they failed on', () => {
+  const lines = [
+    { raw_text: 'PANTTI', price: 0.1 },
+    { raw_text: 'MAITO', price: 1 },
+    { raw_text: 'FAZER RUISLEIPÄ', price: 2 },
+  ];
+  const overrides = { 0: { ignored: true, productId: 1 }, 1: { productId: 5, qty: 1 }, 2: { productId: 8, qty: 1 } };
+  assert.deepEqual(receiptCommitErrorText(lines, overrides, ['Line 1: product 8 not found']), [
+    'FAZER RUISLEIPÄ: product 8 not found',
+  ]);
+});
+
+test('a line without raw text falls back to its row number', () => {
+  const lines = [{ raw_text: 'MAITO', price: 1 }, { raw_text: '   ', price: 2 }];
+  const overrides = { 0: { productId: 5, qty: 1 }, 1: { productId: 8, qty: 1 } };
+  assert.deepEqual(receiptCommitErrorText(lines, overrides, ['Line 1: product 8 not found']), [
+    'Row 2: product 8 not found',
+  ]);
+});
+
+test('errors without the prefix or with an out-of-range index come back unchanged', () => {
+  const lines = [{ raw_text: 'MAITO', price: 1 }];
+  const overrides = { 0: { productId: 5, qty: 1 } };
+  assert.deepEqual(
+    receiptCommitErrorText(lines, overrides, ['product 12 not found', 'Line 7: product 99 not found']),
+    ['product 12 not found', 'Line 7: product 99 not found'],
+  );
+});
+
+test('missing errors give no text', () => {
+  assert.deepEqual(receiptCommitErrorText([], {}, undefined), []);
+  assert.deepEqual(receiptCommitErrorText([], {}, null), []);
 });
 
 test('an empty or invalid quantity falls back to 1', () => {

@@ -1,3 +1,9 @@
+## 2.14.22
+
+- If Stock shows a Connection Error at startup, it clears once the next background sync succeeds, and the error screen has a Retry button
+- A scan that puts a product on the shopping list now shows it there right away
+- When saving a receipt fails, the error names the receipt row by its text instead of a line number that could point at the wrong row
+
 ## 2.14.21
 
 - "Use soon" updates again after you use up, add, open or spoil something

@@ -4,7 +4,7 @@ import { Html5Qrcode } from 'html5-qrcode';
 import { HardwareScanInput } from './components/HardwareScanInput';
 import { groupCount, qtyText, stockText } from './stockFormat.js';
 import { countsToKeep, inventoryAdjustments, scanUnits } from './inventoryCount.js';
-import { receiptCommitLines, receiptCommitOutcome } from './receiptCommit.js';
+import { receiptCommitLines, receiptCommitOutcome, receiptCommitErrorText } from './receiptCommit.js';
 import { apiErrorText } from './apiError.js';
 import { discoverAddsStock, discoverToast } from './discoverStock.js';
 import { aisleFor } from './aisles.js';
@@ -2673,7 +2673,7 @@ function ReceiptModal({ products, onClose, onCommitted, onToast }) {
           }
           return next;
         });
-        const errText = (body.errors || []).join('\n');
+        const errText = receiptCommitErrorText(parsed.lines, overrides, body.errors).join('\n');
         setError(errText || `${body.failed} line(s) failed to add.`);
         setPhase('review');
         return;
@@ -3900,6 +3900,7 @@ export default function App() {
         const data = await fetchStockData();
         if (!destroyed && pendingMutations.current === 0) {
           applyStockData(data);
+          setError(null);
         }
         setDisconnected(false);
       } catch {
@@ -4136,6 +4137,7 @@ export default function App() {
               product_id: productId,
               amount: pendingShop,
             });
+            refreshShoppingList();
             addToast(`🛒 ${name} added to shopping list`, 'success');
           } catch (err) {
             addToast(
@@ -4189,7 +4191,7 @@ export default function App() {
       // Queue drained — refresh stock to show any newly discovered products
       refreshStock();
     }
-  }, [addToast, refreshStock, pushRecent]);
+  }, [addToast, refreshStock, pushRecent, refreshShoppingList]);
 
   // ---- Barcode scan handler ------------------------------------------------
   // Called for each barcode scan (single or continuous mode).
@@ -4550,6 +4552,7 @@ export default function App() {
             product_id: foundProduct.id,
             amount: 1,
           });
+          refreshShoppingList();
           addToast(
             `🛒 ${foundProduct.name ?? barcode} added to shopping list`,
             'success',
@@ -4592,7 +4595,7 @@ export default function App() {
         );
       }
     },
-    [addToast, scraperAvailable, processDiscoverQueue, pushRecent],
+    [addToast, scraperAvailable, processDiscoverQueue, pushRecent, refreshShoppingList],
   );
 
   const handleShoppingListClose = useCallback(() => {
@@ -6197,6 +6200,12 @@ export default function App() {
           <p className="text-sm text-gray-500">
             Check your Storage URL in the add-on settings.
           </p>
+          <button
+            onClick={() => window.location.reload()}
+            className="mt-4 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm"
+          >
+            Retry
+          </button>
         </div>
       </div>
     );
