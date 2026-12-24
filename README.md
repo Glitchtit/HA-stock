@@ -24,7 +24,7 @@
 - **Shopping list in aisle order** — The shopping list groups rows by Finnish grocery aisle, shows which stores carry each item, the product to buy under a generic row, and an estimated total. Low-stock items are added automatically.
 - **Suggestions** — "Suggestion" proposes what will run out within a week, "Recurring purchases" what is due by purchase rhythm, "Recommendations" what was recently used up, and "Sets" pushes bundles made in Recipes onto the list.
 - **Use soon** — lists lots sorted by best-before date, with a header badge for expired or nearly expired items.
-- **Print the list** — 🖨 Tulosta sends the list to the Print add-on, filtered to the store you pick.
+- **Print the list** — 🖨 Print sends the list to the Print add-on, filtered to the store you pick.
 
 ## 🚀 Installation
 
