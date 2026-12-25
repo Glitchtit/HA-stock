@@ -4045,6 +4045,7 @@ export default function App() {
 
     isDiscoveringRef.current = true;
     const barcode = discoverQueueRef.current[0]; // peek, don't shift yet
+    let retry = false;
 
     try {
       const discoverRes = await axios.post(
@@ -4167,22 +4168,22 @@ export default function App() {
       if (discoverErr?.response?.status === 409) {
         // Server busy with another operation — retry after delay
         addToast('Scraper busy — retrying queued lookup…', 'info');
-        isDiscoveringRef.current = false;
         await new Promise((r) => setTimeout(r, DISCOVER_RETRY_DELAY_MS));
-        processDiscoverQueue();
-        return;
+        retry = true;
+      } else {
+        // Network error or other failure — drop this barcode and move on
+        discoverQueueRef.current.shift();
+        setDiscoverQueue([...discoverQueueRef.current]);
+        delete discoverPendingCountsRef.current[barcode];
+        delete pendingShoppingAddsRef.current[barcode];
+        delete pendingShoppingRecentsRef.current[barcode];
+        discoverStockScanRef.current.delete(barcode);
+        addToast('Could not reach scraper.', 'error');
       }
-      // Network error or other failure — drop this barcode and move on
-      discoverQueueRef.current.shift();
-      setDiscoverQueue([...discoverQueueRef.current]);
-      delete discoverPendingCountsRef.current[barcode];
-      delete pendingShoppingAddsRef.current[barcode];
-      delete pendingShoppingRecentsRef.current[barcode];
-      discoverStockScanRef.current.delete(barcode);
-      addToast('Could not reach scraper.', 'error');
     } finally {
       isDiscoveringRef.current = false;
     }
+    if (retry) return processDiscoverQueue();
 
     // Process the next item, if any
     if (discoverQueueRef.current.length > 0) {
