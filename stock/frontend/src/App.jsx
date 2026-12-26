@@ -4410,8 +4410,15 @@ export default function App() {
         if (!discoverQueueRef.current.includes(barcode)) {
           discoverQueueRef.current.push(barcode);
           setDiscoverQueue([...discoverQueueRef.current]);
+          addToast(`Looking up new product… (${discoverQueueRef.current.length} in queue)`, 'info');
+        } else {
+          // Already being looked up: count this scan so its units are added
+          // with the rest once the Scraper finds the product.
+          discoverPendingCountsRef.current[barcode] =
+            (discoverPendingCountsRef.current[barcode] ?? 0) + 1;
+          const total = 1 + discoverPendingCountsRef.current[barcode];
+          addToast(`Still looking up — will add ×${total} when found`, 'info');
         }
-        addToast(`Looking up new product… (${discoverQueueRef.current.length} in queue)`, 'info');
         processDiscoverQueue();
       } else if (productKnown && foundProduct) {
         const pid = foundProduct.id;
