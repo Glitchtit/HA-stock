@@ -1,3 +1,8 @@
+## 2.14.23
+
+- One scan of a new product no longer adds it twice when Scraper is busy
+- In inventory mode, scanning a new product again while it is still being looked up now counts each scan, as shopping mode does
+
 ## 2.14.22
 
 - If Stock shows a Connection Error at startup, it clears once the next background sync succeeds, and the error screen has a Retry button
