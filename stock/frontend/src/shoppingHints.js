@@ -2,6 +2,8 @@
 // stepper, the price estimate, print rows and the shopping-trip basket. No
 // React or browser APIs, so `npm test` (node's built-in runner) covers them.
 
+import { qtyText } from './stockFormat.js';
+
 const NOTE_SENTINEL_NAME = 'Muistilappu';
 
 // Rows measured in grams or millilitres are recipe requirements ("3,5 dl"),
@@ -78,6 +80,26 @@ export function stepTarget(item, delta) {
   const amount = parseFloat(item?.amount ?? 1) || 1;
   if (delta < 0 && amount <= 1) return { remove: true };
   return { body: { amount: amount + delta } };
+}
+
+// The row to show while a stepped amount is on its way to Storage, so the
+// label matches the number just sent (and the next press counts from it).
+// `body` is what `stepTarget` returns; the row itself is left alone.
+export function steppedRow(row, body) {
+  const unit_id = 'unit_id' in body ? body.unit_id : row.unit_id;
+  const next = { ...row, amount: body.amount, unit_id };
+  if (!row.display) return next;
+  const display = { ...row.display };
+  if (unit_id == null) {
+    // A requirement stepped by ± is a package row now: Storage counts it.
+    display.unit_abbr = null;
+    display.unit_dimension = 'package';
+    display.buy_count = body.amount;
+    display.approx = false;
+  }
+  display.qty_text = `${qtyText(body.amount)}${display.unit_abbr ? ` ${display.unit_abbr}` : ''}`;
+  next.display = display;
+  return next;
 }
 
 // Estimated price of the open rows: packages to buy × the unit price of the

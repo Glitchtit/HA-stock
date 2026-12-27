@@ -18,7 +18,7 @@ import WhatsNewModal from './components/WhatsNewModal';
 import {
   basketToApply, busyRetryDelay, buyHintText, clearedToast, estimatedTotal as estimateShoppingTotal,
   afterRowUpdateFailed, isRequirementRow, normalizeShoppingRows, printRow, removeFromBasket, restoredToast,
-  rollbackAfterDelete, rowAlreadyGone, rowContext, shownProduct, stepTarget,
+  rollbackAfterDelete, rowAlreadyGone, rowContext, shownProduct, stepTarget, steppedRow,
   unknownBuyProducts, variantChips,
 } from './shoppingHints';
 
@@ -4871,10 +4871,10 @@ export default function App() {
       // The backend merges a plain add (no note) into an existing plain
       // manual row for the same product instead of creating a duplicate.
       // Mirror that optimistically: bump the matching visible row when one
-      // exists, otherwise prepend a temp row. `mergedIntoId`/`prevAmount`
+      // exists, otherwise prepend a temp row. `mergedIntoId`/`prevRow`
       // remember the guess so the response/rollback paths can reconcile.
       let mergedIntoId = null;
-      let prevAmount = null;
+      let prevRow = null;
       setShoppingList((prev) => {
         const target = !note
           ? prev.find(
@@ -4890,10 +4890,10 @@ export default function App() {
           : null;
         if (target) {
           mergedIntoId = target.id;
-          prevAmount = target.amount;
+          prevRow = target;
           return prev.map((r) =>
             r.id === target.id
-              ? { ...r, amount: (parseFloat(r.amount) || 0) + amount }
+              ? steppedRow(r, { amount: (parseFloat(r.amount) || 0) + amount })
               : r,
           );
         }
@@ -4915,9 +4915,9 @@ export default function App() {
           let next = prev.filter((r) => r.id !== tempId);
           if (mergedIntoId != null && mergedIntoId !== normalized.id) {
             // Optimistic merge picked a different row than the server did —
-            // restore its amount before applying the server row.
+            // restore it before applying the server row.
             next = next.map((r) =>
-              r.id === mergedIntoId ? { ...r, amount: prevAmount } : r,
+              r.id === mergedIntoId ? prevRow : r,
             );
           }
           return next.some((r) => r.id === normalized.id)
@@ -4931,7 +4931,7 @@ export default function App() {
         setShoppingList((prev) =>
           mergedIntoId != null
             ? prev.map((r) =>
-                r.id === mergedIntoId ? { ...r, amount: prevAmount } : r,
+                r.id === mergedIntoId ? prevRow : r,
               )
             : prev.filter((row) => row.id !== tempId),
         );
@@ -5290,7 +5290,7 @@ export default function App() {
       mutationSeq.current++;
       const previous = item;
       setShoppingList((prev) =>
-        prev.map((row) => (row.id === item.id ? { ...row, amount: step.body.amount } : row)),
+        prev.map((row) => (row.id === item.id ? steppedRow(row, step.body) : row)),
       );
       try {
         const resp = await axios.put(`${API_BASE}/shopping-list/${item.id}`, step.body);
