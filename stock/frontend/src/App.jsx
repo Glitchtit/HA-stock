@@ -8,7 +8,7 @@ import { receiptCommitLines, receiptCommitOutcome, receiptCommitErrorText } from
 import { apiErrorText } from './apiError.js';
 import { discoverAddsStock, discoverToast } from './discoverStock.js';
 import { aisleFor } from './aisles.js';
-import { submitNote } from './quickAdd.js';
+import { submitNote, topProduct } from './quickAdd.js';
 import { daysUntil } from './days.js';
 import { scraperProbeDelay } from './scraperProbe.js';
 import { stockSignature } from './useSoonSignature.js';
@@ -3027,6 +3027,17 @@ function ShoppingQuickAdd({
     inputRef.current?.focus();
   };
 
+  // Enter / Go adds the best product match, or the text as a note.
+  const handleKeyDown = (e) => {
+    if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.keyCode === 229) return;
+    e.preventDefault();
+    const text = query.trim();
+    if (!text) return;
+    const p = topProduct(text, products, fuzzyScore, NOTE_SENTINEL_NAME);
+    if (p) handleAddProduct(p);
+    else handleAddNote();
+  };
+
   const showSuggestions = debounced.length > 0;
 
   return (
@@ -3037,6 +3048,7 @@ function ShoppingQuickAdd({
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={handleKeyDown}
           placeholder="Search or add a product…"
           className="w-full h-11 pl-10 pr-10 rounded-xl bg-gray-700 text-white placeholder:text-gray-400 outline-none focus:ring-2 focus:ring-brand-orange/60"
           autoComplete="off"
