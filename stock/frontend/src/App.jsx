@@ -3723,6 +3723,8 @@ export default function App() {
   // Tracks how many optimistic mutations are in-flight so background sync
   // can skip updates while the user has uncommitted changes (e.g. undo window).
   const pendingMutations = useRef(0);
+  // Counts every mutation ever started, so a sync can tell one happened while it was fetching.
+  const mutationSeq = useRef(0);
 
   // ---- Shared data-fetch helper -------------------------------------------
   const fetchStockData = useCallback(async () => {
@@ -3896,9 +3898,10 @@ export default function App() {
       // Skip when mutations are in-flight or another sync is already running
       if (syncing || pendingMutations.current > 0) return;
       syncing = true;
+      const seq = mutationSeq.current;
       try {
         const data = await fetchStockData();
-        if (!destroyed && pendingMutations.current === 0) {
+        if (!destroyed && pendingMutations.current === 0 && mutationSeq.current === seq) {
           applyStockData(data);
           setError(null);
         }
@@ -4851,6 +4854,7 @@ export default function App() {
     async (product, { amount = 1, note = '' } = {}) => {
       if (!product?.id) return false;
       pendingMutations.current++;
+      mutationSeq.current++;
       const tempId = -Date.now();
       const optimistic = {
         id: tempId,
@@ -5003,6 +5007,7 @@ export default function App() {
       // (it enriches every product it creates), so nothing is triggered here.
       // Falls back to a bare-bones direct create if the scraper is offline.
       pendingMutations.current++;
+      mutationSeq.current++;
       if (scraperAvailable) {
         addToast(`🔎 Adding: ${name}…`, 'info');
       }
@@ -5183,6 +5188,7 @@ export default function App() {
       if (!item?.id || item.id < 0) return; // ignore optimistic-only ids
       const next = !item.done;
       pendingMutations.current++;
+      mutationSeq.current++;
       setShoppingList((prev) =>
         prev.map((row) => (row.id === item.id ? { ...row, done: next } : row)),
       );
@@ -5211,6 +5217,7 @@ export default function App() {
       if (!item?.id || item.id < 0) return; // ignore optimistic-only ids
       const next = !item.pinned;
       pendingMutations.current++;
+      mutationSeq.current++;
       // Pinning is a persistent product-level preference, so every row for the
       // same product flips together (and future re-adds start pinned).
       setShoppingList((prev) =>
@@ -5244,6 +5251,7 @@ export default function App() {
     async (item) => {
       if (!item?.id || item.id < 0) return;
       pendingMutations.current++;
+      mutationSeq.current++;
       const removed = item;
       let index;
       setShoppingList((prev) => {
@@ -5279,6 +5287,7 @@ export default function App() {
         return;
       }
       pendingMutations.current++;
+      mutationSeq.current++;
       const previous = item;
       setShoppingList((prev) =>
         prev.map((row) => (row.id === item.id ? { ...row, amount: step.body.amount } : row)),
@@ -5307,6 +5316,7 @@ export default function App() {
     const doneItems = shoppingList.filter((row) => row.done);
     if (doneItems.length === 0) return;
     pendingMutations.current++;
+    mutationSeq.current++;
     setShoppingList((prev) => prev.filter((row) => !row.done));
     try {
       await axios.delete(`${API_BASE}/shopping-list/done`);
@@ -5356,6 +5366,7 @@ export default function App() {
     async (item, child) => {
       if (!item?.id || item.id < 0 || !child?.id) return;
       pendingMutations.current++;
+      mutationSeq.current++;
       try {
         const resp = await axios.post(`${API_BASE}/shopping-list/${item.id}/swap`, {
           product_id: child.id,
@@ -5432,6 +5443,7 @@ export default function App() {
 
       // Guard background sync while this mutation is in-flight
       pendingMutations.current++;
+      mutationSeq.current++;
       let mutationFinalized = false;
 
       // Immediate optimistic decrement; remove item if it hits zero
@@ -5560,6 +5572,7 @@ export default function App() {
   // ---- Helper: set min_stock on a single product ---------------------------
   const setMinStock = useCallback(async (productId, newMin, rollbackMin) => {
     pendingMutations.current++;
+    mutationSeq.current++;
     setStockItems((prev) =>
       prev.map((item) =>
         item.product_id === productId
@@ -5685,6 +5698,7 @@ export default function App() {
     const productName = selectedItem.product?.name ?? 'item';
 
     pendingMutations.current++;
+    mutationSeq.current++;
     let mutationFinalized = false;
 
     setStockItems((prev) =>
@@ -5752,6 +5766,7 @@ export default function App() {
     const originalItem = { ...selectedItem };
 
     pendingMutations.current++;
+    mutationSeq.current++;
     let mutationFinalized = false;
 
     setStockItems((prev) =>
@@ -5844,6 +5859,7 @@ export default function App() {
     };
 
     pendingMutations.current++;
+    mutationSeq.current++;
     setToasts((prev) => [
       ...prev,
       {
@@ -5884,6 +5900,7 @@ export default function App() {
       const productName = product?.product?.name ?? 'item';
 
       pendingMutations.current++;
+      mutationSeq.current++;
       let mutationFinalized = false;
 
       setStockItems((prev) =>
@@ -5953,6 +5970,7 @@ export default function App() {
       const productName = product?.product?.name ?? 'item';
 
       pendingMutations.current++;
+      mutationSeq.current++;
       let mutationFinalized = false;
 
       setStockItems((prev) =>
@@ -6028,6 +6046,7 @@ export default function App() {
     const originalItem = { ...selectedItem };
 
     pendingMutations.current++;
+    mutationSeq.current++;
     let mutationFinalized = false;
 
     setStockItems((prev) =>
