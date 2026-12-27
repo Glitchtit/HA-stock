@@ -8,3 +8,23 @@ export async function submitNote(text, add) {
     return false;
   }
 }
+
+// Best product match for `text`: the product with the highest `score(text,
+// p.name)` among `products`, or null when nothing matches well enough. Inactive
+// products and the note sentinel (`noteName`) are skipped, and a score below 50
+// is not a match at all. On a tie the earlier product wins.
+export function topProduct(text, products, score, noteName) {
+  if (!text) return null;
+  let best = null;
+  let bestScore = -1;
+  for (const p of products || []) {
+    if (p.active === 0) continue;
+    if (p.name === noteName) continue;
+    const value = score(text, p.name);
+    if (value >= 50 && value > bestScore) {
+      best = p;
+      bestScore = value;
+    }
+  }
+  return best;
+}

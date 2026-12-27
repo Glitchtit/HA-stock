@@ -1,3 +1,9 @@
+## 2.14.24
+
+- A tick, consume or +/- made while a background sync is running no longer flips back until the next sync
+- The ± stepper on a shopping row shows the new amount at once, and two quick taps on a row like "3 dl" now step twice
+- Enter or Go in the shopping list's add box adds the top product match, or the text as a note
+
 ## 2.14.23
 
 - One scan of a new product no longer adds it twice when Scraper is busy

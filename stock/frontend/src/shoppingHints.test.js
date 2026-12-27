@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   afterRowUpdateFailed, basketToApply, busyRetryDelay, buyHintText, clearedToast, estimatedTotal, isRequirementRow,
   normalizeShoppingRows, printRow, removeFromBasket, restoredToast, rollbackAfterDelete,
-  rowAlreadyGone, rowContext, shownProduct, stepTarget, unknownBuyProducts, variantChips,
+  rowAlreadyGone, rowContext, shownProduct, stepTarget, steppedRow, unknownBuyProducts, variantChips,
 } from './shoppingHints.js';
 
 const display = (dim, extra = {}) => ({ qty_text: '1', unit_abbr: null, unit_dimension: dim, ...extra });
@@ -45,6 +45,43 @@ test('the stepper turns a requirement into packages and steps other rows by one'
   assert.deepEqual(stepTarget({ amount: 2, display: display('package') }, +1), { body: { amount: 3 } });
   assert.deepEqual(stepTarget({ amount: 1, display: display('package') }, -1), { remove: true });
   assert.deepEqual(stepTarget({ amount: 1.5, display: display('count') }, -1), { body: { amount: 0.5 } });
+});
+
+test('the optimistic row shows the new amount, so a quick second tap counts from it', () => {
+  const row = { id: 11, amount: 3, unit_id: 5, display: {
+    qty_text: '3 dl', unit_abbr: 'dl', unit_dimension: 'volume', buy_count: 1, approx: true, buy_product_id: 7 } };
+  const stepped = steppedRow(row, stepTarget(row, +1).body);
+  assert.equal(stepped.amount, 2);
+  assert.equal(stepped.unit_id, null);
+  assert.equal(stepped.display.qty_text, '2');
+  assert.equal(stepped.display.unit_dimension, 'package');
+  assert.equal(stepped.display.buy_count, 2);
+  assert.equal(stepped.display.approx, false);
+  assert.equal(stepped.display.buy_product_id, 7);
+  // The double tap: the row already counts the first step.
+  assert.deepEqual(stepTarget(stepped, +1), { body: { amount: 3 } });
+});
+
+test('steppedRow keeps the unit and its abbreviation when there is one', () => {
+  const row = { amount: 500, unit_id: 3, display: { qty_text: '500 g', unit_abbr: 'g', unit_dimension: 'mass' } };
+  const stepped = steppedRow(row, { amount: 501 });
+  assert.equal(stepped.unit_id, 3);
+  assert.equal(stepped.display.unit_dimension, 'mass');
+  assert.equal(stepped.display.qty_text, '501 g');
+});
+
+test('steppedRow of a package row has only the number', () => {
+  const row = { amount: 1, unit_id: null, display: { qty_text: '1', unit_abbr: null, unit_dimension: 'package' } };
+  assert.equal(steppedRow(row, { amount: 2 }).display.qty_text, '2');
+});
+
+test('steppedRow leaves the row alone and does not invent a display', () => {
+  const row = { id: 4, amount: 2, note: 'x' };
+  const stepped = steppedRow(row, { amount: 3 });
+  assert.equal(stepped.amount, 3);
+  assert.equal(stepped.unit_id, undefined);
+  assert.equal('display' in stepped, false);
+  assert.deepEqual(row, { id: 4, amount: 2, note: 'x' });
 });
 
 test('the estimated total prices the product to buy and skips done rows', () => {
