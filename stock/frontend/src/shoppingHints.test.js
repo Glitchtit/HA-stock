@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   afterRowUpdateFailed, basketToApply, busyRetryDelay, buyHintText, clearedToast, estimatedTotal, isRequirementRow,
   normalizeShoppingRows, printRow, removeFromBasket, restoredToast, rollbackAfterDelete,
-  rowAlreadyGone, rowContext, shownProduct, stepTarget, steppedRow, unknownBuyProducts, variantChips,
+  rowAlreadyGone, rowContext, shownProduct, stepTarget, steppedRow, undoMerge, unknownBuyProducts, variantChips,
 } from './shoppingHints.js';
 
 const display = (dim, extra = {}) => ({ qty_text: '1', unit_abbr: null, unit_dimension: dim, ...extra });
@@ -82,6 +82,21 @@ test('steppedRow leaves the row alone and does not invent a display', () => {
   assert.equal(stepped.unit_id, undefined);
   assert.equal('display' in stepped, false);
   assert.deepEqual(row, { id: 4, amount: 2, note: 'x' });
+});
+
+test('undoMerge puts only the amount back, keeping ticks and pins made meanwhile', () => {
+  const prevRow = { id: 5, amount: 1, done: false, pinned: false, unit_id: null, display: { qty_text: '1', unit_abbr: null } };
+  const otherRow = { id: 6, amount: 1, done: false, pinned: false, unit_id: null, display: { qty_text: '1', unit_abbr: null } };
+  const list = [
+    { id: 5, amount: 2, done: true, pinned: true, unit_id: null, display: { qty_text: '2', unit_abbr: null } },
+    otherRow,
+  ];
+  const next = undoMerge(list, 5, prevRow);
+  assert.equal(next[0].amount, 1);
+  assert.equal(next[0].display.qty_text, '1');
+  assert.equal(next[0].done, true);
+  assert.equal(next[0].pinned, true);
+  assert.equal(next[1], otherRow);
 });
 
 test('the estimated total prices the product to buy and skips done rows', () => {

@@ -18,7 +18,7 @@ import WhatsNewModal from './components/WhatsNewModal';
 import {
   basketToApply, busyRetryDelay, buyHintText, clearedToast, estimatedTotal as estimateShoppingTotal,
   afterRowUpdateFailed, isRequirementRow, normalizeShoppingRows, printRow, removeFromBasket, restoredToast,
-  rollbackAfterDelete, rowAlreadyGone, rowContext, shownProduct, stepTarget, steppedRow,
+  rollbackAfterDelete, rowAlreadyGone, rowContext, shownProduct, stepTarget, steppedRow, undoMerge,
   unknownBuyProducts, variantChips,
 } from './shoppingHints';
 
@@ -3929,6 +3929,7 @@ export default function App() {
       if (destroyed) return;
       const delay =
         document.visibilityState === 'hidden' ? POLL_HIDDEN_MS : POLL_VISIBLE_MS;
+      if (timerId) clearTimeout(timerId);
       timerId = setTimeout(() => {
         sync().finally(schedule);
       }, delay);
@@ -4927,10 +4928,8 @@ export default function App() {
           let next = prev.filter((r) => r.id !== tempId);
           if (mergedIntoId != null && mergedIntoId !== normalized.id) {
             // Optimistic merge picked a different row than the server did —
-            // restore it before applying the server row.
-            next = next.map((r) =>
-              r.id === mergedIntoId ? prevRow : r,
-            );
+            // put the amount back before applying the server row.
+            next = undoMerge(next, mergedIntoId, prevRow);
           }
           return next.some((r) => r.id === normalized.id)
             ? next.map((r) => (r.id === normalized.id ? normalized : r))
@@ -4942,9 +4941,7 @@ export default function App() {
       } catch (err) {
         setShoppingList((prev) =>
           mergedIntoId != null
-            ? prev.map((r) =>
-                r.id === mergedIntoId ? prevRow : r,
-              )
+            ? undoMerge(prev, mergedIntoId, prevRow)
             : prev.filter((row) => row.id !== tempId),
         );
         addToast(

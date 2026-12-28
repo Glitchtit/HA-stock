@@ -1,6 +1,6 @@
 {
   "name": "Stock",
-  "version": "2.14.24",
+  "version": "2.14.25",
   "slug": "stock",
   "description": "Stock management dashboard for Home Assistant",
   "url": "https://github.com/Glitchtit/HA-stock",
