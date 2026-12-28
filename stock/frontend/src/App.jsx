@@ -3929,6 +3929,7 @@ export default function App() {
       if (destroyed) return;
       const delay =
         document.visibilityState === 'hidden' ? POLL_HIDDEN_MS : POLL_VISIBLE_MS;
+      if (timerId) clearTimeout(timerId);
       timerId = setTimeout(() => {
         sync().finally(schedule);
       }, delay);
