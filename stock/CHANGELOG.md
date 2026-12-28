@@ -1,3 +1,8 @@
+## 2.14.25
+
+- If a quick-add to the shopping list fails, only the amount is undone, so a tick or pin made meanwhile stays
+- Returning to Stock while it is syncing no longer starts a second background refresh loop
+
 ## 2.14.24
 
 - A tick, consume or +/- made while a background sync is running no longer flips back until the next sync
