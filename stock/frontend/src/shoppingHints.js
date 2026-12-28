@@ -102,6 +102,12 @@ export function steppedRow(row, body) {
   return next;
 }
 
+// Undo an optimistic quick-add merge: put back only the amount the merge
+// changed, keeping done/pin changes made to the row meanwhile.
+export function undoMerge(list, id, prevRow) {
+  return list.map((r) => (r.id === id ? steppedRow(r, { amount: prevRow.amount }) : r));
+}
+
 // Estimated price of the open rows: packages to buy × the unit price of the
 // product to buy. Rows without a price, and requirements Storage could not
 // count, add nothing.
