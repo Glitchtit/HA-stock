@@ -5,7 +5,7 @@ import { HardwareScanInput } from './components/HardwareScanInput';
 import { groupCount, qtyText, stockText } from './stockFormat.js';
 import { countsToKeep, inventoryAdjustments, scanUnits } from './inventoryCount.js';
 import { receiptCommitLines, receiptCommitOutcome, receiptCommitErrorText } from './receiptCommit.js';
-import { apiErrorText } from './apiError.js';
+import { apiErrorText, consumeScanErrorText } from './apiError.js';
 import { discoverAddsStock, discoverToast } from './discoverStock.js';
 import { aisleFor } from './aisles.js';
 import { submitNote, topProduct } from './quickAdd.js';
@@ -16,8 +16,8 @@ import ShoppingAttributionModal from './components/ShoppingAttributionModal';
 import ShoppingReconcileModal from './components/ShoppingReconcileModal';
 import WhatsNewModal from './components/WhatsNewModal';
 import {
-  basketToApply, busyRetryDelay, buyHintText, clearedToast, estimatedTotal as estimateShoppingTotal,
-  afterRowUpdateFailed, isRequirementRow, normalizeShoppingRows, printRow, removeFromBasket, restoredToast,
+  afterRowUpdateFailed, applyRowAnswer, basketToApply, busyRetryDelay, buyHintText, clearedToast,
+  estimatedTotal as estimateShoppingTotal, isRequirementRow, normalizeShoppingRows, printRow, removeFromBasket, restoredToast,
   rollbackAfterDelete, rowAlreadyGone, rowContext, shownProduct, stepTarget, steppedRow, undoMerge,
   unknownBuyProducts, variantChips,
 } from './shoppingHints';
@@ -1056,7 +1056,11 @@ function BarcodeScanner({
             lastScannedRef.current = decodedText;
             setScanCount((c) => c + 1);
             playBlip();
-            onScanRef.current(decodedText, { continuous: true });
+            Promise.resolve(onScanRef.current(decodedText, { continuous: true })).then(
+              (ok) => {
+                if (ok === false) setScanCount((c) => Math.max(0, c - 1));
+              },
+            );
           } else {
             stopped = true;
             playBlip();
@@ -1102,7 +1106,9 @@ function BarcodeScanner({
     playBlip();
     if (continuous) {
       setScanCount((c) => c + 1);
-      onScanRef.current(code, { continuous: true });
+      Promise.resolve(onScanRef.current(code, { continuous: true })).then((ok) => {
+        if (ok === false) setScanCount((c) => Math.max(0, c - 1));
+      });
       setManualBarcode('');
     } else {
       onScanRef.current(code);
@@ -4671,7 +4677,8 @@ export default function App() {
         pushRecent(setConsumeRecents, foundProduct);
         await refreshStock();
       } catch (err) {
-        addToast(err?.response?.data?.detail ?? 'Failed to consume.', 'error');
+        addToast(consumeScanErrorText(err, foundProduct), 'error');
+        return false;
       }
     },
     [addToast, pushRecent, refreshStock],
@@ -4932,7 +4939,7 @@ export default function App() {
             next = undoMerge(next, mergedIntoId, prevRow);
           }
           return next.some((r) => r.id === normalized.id)
-            ? next.map((r) => (r.id === normalized.id ? normalized : r))
+            ? next.map((r) => (r.id === normalized.id ? applyRowAnswer(r, normalized) : r))
             : [normalized, ...next];
         });
         try { navigator.vibrate?.(30); } catch {}
@@ -5304,10 +5311,11 @@ export default function App() {
       try {
         const resp = await axios.put(`${API_BASE}/shopping-list/${item.id}`, step.body);
         const [updated] = normalizeShoppingRows([resp.data]);
-        setShoppingList((prev) => prev.map((row) => (row.id === item.id ? updated : row)));
+        setShoppingList((prev) =>
+          prev.map((row) => (row.id === item.id ? applyRowAnswer(row, updated) : row)));
       } catch (err) {
         setShoppingList((prev) => afterRowUpdateFailed(prev, item.id,
-          (row) => (row.id === item.id ? previous : row), err));
+          (row) => (row.id === item.id ? applyRowAnswer(row, previous) : row), err));
         if (!rowAlreadyGone(err)) {
           addToast(
             err?.response?.data?.detail ?? 'Failed to update.',

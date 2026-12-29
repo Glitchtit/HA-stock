@@ -108,6 +108,12 @@ export function undoMerge(list, id, prevRow) {
   return list.map((r) => (r.id === id ? steppedRow(r, { amount: prevRow.amount }) : r));
 }
 
+// A row answer from Storage (or the row to roll back to), keeping the tick and
+// pin the user may have changed on screen while the request was in flight.
+export function applyRowAnswer(local, server) {
+  return { ...server, done: local.done, pinned: local.pinned };
+}
+
 // Estimated price of the open rows: packages to buy × the unit price of the
 // product to buy. Rows without a price, and requirements Storage could not
 // count, add nothing.
