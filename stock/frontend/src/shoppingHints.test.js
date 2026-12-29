@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  afterRowUpdateFailed, basketToApply, busyRetryDelay, buyHintText, clearedToast, estimatedTotal, isRequirementRow,
+  afterRowUpdateFailed, applyRowAnswer, basketToApply, busyRetryDelay, buyHintText, clearedToast, estimatedTotal, isRequirementRow,
   normalizeShoppingRows, printRow, removeFromBasket, restoredToast, rollbackAfterDelete,
   rowAlreadyGone, rowContext, shownProduct, stepTarget, steppedRow, undoMerge, unknownBuyProducts, variantChips,
 } from './shoppingHints.js';
@@ -97,6 +97,21 @@ test('undoMerge puts only the amount back, keeping ticks and pins made meanwhile
   assert.equal(next[0].done, true);
   assert.equal(next[0].pinned, true);
   assert.equal(next[1], otherRow);
+});
+
+test('applyRowAnswer keeps the local tick and pin', () => {
+  const local = { id: 5, amount: 1, done: true, pinned: true };
+  const server = { id: 5, amount: 2, done: false, pinned: false, note: 'x' };
+  assert.deepEqual(applyRowAnswer(local, server), { id: 5, amount: 2, done: true, pinned: true, note: 'x' });
+});
+
+test('applyRowAnswer keeps an untick', () => {
+  const local = { id: 5, amount: 1, done: false, pinned: false };
+  const server = { id: 5, amount: 3, done: true, pinned: true };
+  const next = applyRowAnswer(local, server);
+  assert.equal(next.done, false);
+  assert.equal(next.pinned, false);
+  assert.equal(next.amount, 3);
 });
 
 test('the estimated total prices the product to buy and skips done rows', () => {

@@ -16,8 +16,8 @@ import ShoppingAttributionModal from './components/ShoppingAttributionModal';
 import ShoppingReconcileModal from './components/ShoppingReconcileModal';
 import WhatsNewModal from './components/WhatsNewModal';
 import {
-  basketToApply, busyRetryDelay, buyHintText, clearedToast, estimatedTotal as estimateShoppingTotal,
-  afterRowUpdateFailed, isRequirementRow, normalizeShoppingRows, printRow, removeFromBasket, restoredToast,
+  afterRowUpdateFailed, applyRowAnswer, basketToApply, busyRetryDelay, buyHintText, clearedToast,
+  estimatedTotal as estimateShoppingTotal, isRequirementRow, normalizeShoppingRows, printRow, removeFromBasket, restoredToast,
   rollbackAfterDelete, rowAlreadyGone, rowContext, shownProduct, stepTarget, steppedRow, undoMerge,
   unknownBuyProducts, variantChips,
 } from './shoppingHints';
@@ -4932,7 +4932,7 @@ export default function App() {
             next = undoMerge(next, mergedIntoId, prevRow);
           }
           return next.some((r) => r.id === normalized.id)
-            ? next.map((r) => (r.id === normalized.id ? normalized : r))
+            ? next.map((r) => (r.id === normalized.id ? applyRowAnswer(r, normalized) : r))
             : [normalized, ...next];
         });
         try { navigator.vibrate?.(30); } catch {}
@@ -5304,10 +5304,11 @@ export default function App() {
       try {
         const resp = await axios.put(`${API_BASE}/shopping-list/${item.id}`, step.body);
         const [updated] = normalizeShoppingRows([resp.data]);
-        setShoppingList((prev) => prev.map((row) => (row.id === item.id ? updated : row)));
+        setShoppingList((prev) =>
+          prev.map((row) => (row.id === item.id ? applyRowAnswer(row, updated) : row)));
       } catch (err) {
         setShoppingList((prev) => afterRowUpdateFailed(prev, item.id,
-          (row) => (row.id === item.id ? previous : row), err));
+          (row) => (row.id === item.id ? applyRowAnswer(row, previous) : row), err));
         if (!rowAlreadyGone(err)) {
           addToast(
             err?.response?.data?.detail ?? 'Failed to update.',
