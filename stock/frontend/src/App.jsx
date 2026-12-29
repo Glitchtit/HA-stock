@@ -5,7 +5,7 @@ import { HardwareScanInput } from './components/HardwareScanInput';
 import { groupCount, qtyText, stockText } from './stockFormat.js';
 import { countsToKeep, inventoryAdjustments, scanUnits } from './inventoryCount.js';
 import { receiptCommitLines, receiptCommitOutcome, receiptCommitErrorText } from './receiptCommit.js';
-import { apiErrorText } from './apiError.js';
+import { apiErrorText, consumeScanErrorText } from './apiError.js';
 import { discoverAddsStock, discoverToast } from './discoverStock.js';
 import { aisleFor } from './aisles.js';
 import { submitNote, topProduct } from './quickAdd.js';
@@ -1056,7 +1056,11 @@ function BarcodeScanner({
             lastScannedRef.current = decodedText;
             setScanCount((c) => c + 1);
             playBlip();
-            onScanRef.current(decodedText, { continuous: true });
+            Promise.resolve(onScanRef.current(decodedText, { continuous: true })).then(
+              (ok) => {
+                if (ok === false) setScanCount((c) => Math.max(0, c - 1));
+              },
+            );
           } else {
             stopped = true;
             playBlip();
@@ -1102,7 +1106,9 @@ function BarcodeScanner({
     playBlip();
     if (continuous) {
       setScanCount((c) => c + 1);
-      onScanRef.current(code, { continuous: true });
+      Promise.resolve(onScanRef.current(code, { continuous: true })).then((ok) => {
+        if (ok === false) setScanCount((c) => Math.max(0, c - 1));
+      });
       setManualBarcode('');
     } else {
       onScanRef.current(code);
@@ -4671,7 +4677,8 @@ export default function App() {
         pushRecent(setConsumeRecents, foundProduct);
         await refreshStock();
       } catch (err) {
-        addToast(err?.response?.data?.detail ?? 'Failed to consume.', 'error');
+        addToast(consumeScanErrorText(err, foundProduct), 'error');
+        return false;
       }
     },
     [addToast, pushRecent, refreshStock],
