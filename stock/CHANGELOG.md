@@ -1,3 +1,8 @@
+## 2.14.26
+
+- Ticking a shopping row while its ± change or a quick-add is still saving no longer unticks it when the answer arrives
+- Scanning to use up a product with nothing in stock names the product ("Milk: none in stock") and no longer counts the scan
+
 ## 2.14.25
 
 - If a quick-add to the shopping list fails, only the amount is undone, so a tick or pin made meanwhile stays
