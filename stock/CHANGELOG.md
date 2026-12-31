@@ -1,3 +1,9 @@
+## 2.14.27
+
+- A tick or pin made on a shopping row while its product swap is saving no longer gets undone
+- −1, use all and spoiled name the product when there is none in stock ("Milk: none in stock")
+- A consume scan of an unknown product, or one ignored as a double scan, no longer counts in the scanner
+
 ## 2.14.26
 
 - Ticking a shopping row while its ± change or a quick-add is still saving no longer unticks it when the answer arrives
