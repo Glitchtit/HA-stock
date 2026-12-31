@@ -18,7 +18,7 @@ import WhatsNewModal from './components/WhatsNewModal';
 import {
   afterRowUpdateFailed, applyRowAnswer, basketToApply, busyRetryDelay, buyHintText, clearedToast,
   estimatedTotal as estimateShoppingTotal, isRequirementRow, normalizeShoppingRows, printRow, removeFromBasket, restoredToast,
-  rollbackAfterDelete, rowAlreadyGone, rowContext, shownProduct, stepTarget, steppedRow, undoMerge,
+  rollbackAfterDelete, rowAlreadyGone, rowContext, shownProduct, stepTarget, steppedRow, swapAnswer, undoMerge,
   unknownBuyProducts, variantChips,
 } from './shoppingHints';
 
@@ -5389,7 +5389,7 @@ export default function App() {
           product_id: child.id,
         });
         const [updated] = normalizeShoppingRows([resp.data]);
-        setShoppingList((prev) => prev.map((row) => (row.id === item.id ? updated : row)));
+        setShoppingList((prev) => swapAnswer(prev, item.id, updated));
         try { navigator.vibrate?.(30); } catch {}
         addToast(`Buying: ${child.name}`, 'success');
       } catch (err) {
