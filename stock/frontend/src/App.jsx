@@ -4646,7 +4646,7 @@ export default function App() {
         now - consumeLastTimeRef.current < SCAN_COOLDOWN_MS
       ) {
         addToast('Already scanned — wait a moment', 'info');
-        return;
+        return false;
       }
       consumeLastTimeRef.current = now;
       consumeLastBarcodeRef.current = barcode;
@@ -4665,7 +4665,7 @@ export default function App() {
             : 'Lookup failed — try again',
           s === 400 || s === 404 ? 'info' : 'error',
         );
-        return;
+        return false;
       }
 
       try {
