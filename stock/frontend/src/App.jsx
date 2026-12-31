@@ -5550,7 +5550,7 @@ export default function App() {
             return prev;
           });
           addToast(
-            apiErrorText(err, 'Failed to consume item. Please try again.'),
+            consumeScanErrorText(err, { name: productName }, 'Failed to consume item. Please try again.'),
             'error',
           );
         } finally {
@@ -5840,7 +5840,7 @@ export default function App() {
           }
           return [...prev, { ...originalItem, amount: 1 }];
         });
-        addToast(apiErrorText(err, 'Failed to consume item.'), 'error');
+        addToast(consumeScanErrorText(err, { name: productName }, 'Failed to consume item.'), 'error');
       } finally {
         if (!mutationFinalized) { mutationFinalized = true; pendingMutations.current--; }
       }
@@ -5900,7 +5900,7 @@ export default function App() {
       } catch (err) {
         setStockItems((prev) => [...prev, originalItem]);
         addToast(
-          apiErrorText(err, 'Failed to consume items.'),
+          consumeScanErrorText(err, { name: productName }, 'Failed to consume items.'),
           'error',
         );
       } finally {
@@ -6124,7 +6124,7 @@ export default function App() {
           }
           return [...prev, { ...originalItem, amount: 1 }];
         });
-        addToast(apiErrorText(err, 'Failed to mark as spoiled.'), 'error');
+        addToast(consumeScanErrorText(err, { name: productName }, 'Failed to mark as spoiled.'), 'error');
       } finally {
         if (!mutationFinalized) { mutationFinalized = true; pendingMutations.current--; }
       }

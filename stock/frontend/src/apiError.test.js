@@ -60,3 +60,42 @@ test('the consume scanner uses consumeScanErrorText and un-counts a failed scan'
     'App.jsx never takes back the scan count when the handler reports failure',
   );
 });
+
+// ---- a caller-supplied fallback (WRE-1312) ---------------------------------
+
+test('a caller-supplied fallback wins over the consume default', () => {
+  assert.equal(
+    consumeScanErrorText(new Error('Network Error'), { name: 'Milk' }, 'Failed to mark as spoiled.'),
+    'Failed to mark as spoiled.',
+  );
+});
+
+test('a consume 400 still names the product when a fallback is given', () => {
+  assert.equal(
+    consumeScanErrorText(noStockErr, { name: 'Milk' }, 'Failed to mark as spoiled.'),
+    'Milk: none in stock',
+  );
+});
+
+test('the consume handlers name the product in their own toasts', () => {
+  const app = readFileSync(new URL('./App.jsx', import.meta.url), 'utf8');
+  for (const fallback of [
+    'Failed to consume item. Please try again.',
+    'Failed to consume item.',
+    'Failed to consume items.',
+    'Failed to mark as spoiled.',
+  ]) {
+    assert.ok(
+      app.includes(`consumeScanErrorText(err, { name: productName }, '${fallback}')`),
+      `App.jsx does not name the product for the ${fallback} toast`,
+    );
+  }
+  assert.ok(
+    !app.includes("apiErrorText(err, 'Failed to consume"),
+    'App.jsx still has a bare apiErrorText consume toast',
+  );
+  assert.ok(
+    !app.includes("apiErrorText(err, 'Failed to mark as spoiled"),
+    'App.jsx still has a bare apiErrorText spoil toast',
+  );
+});
