@@ -114,6 +114,11 @@ export function applyRowAnswer(local, server) {
   return { ...server, done: local.done, pinned: local.pinned };
 }
 
+// Apply a row answer to one row of the list, leaving the other rows untouched.
+export function swapAnswer(list, id, updated) {
+  return list.map((row) => (row.id === id ? applyRowAnswer(row, updated) : row));
+}
+
 // Estimated price of the open rows: packages to buy × the unit price of the
 // product to buy. Rows without a price, and requirements Storage could not
 // count, add nothing.

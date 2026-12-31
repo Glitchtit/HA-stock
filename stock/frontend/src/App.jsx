@@ -18,7 +18,7 @@ import WhatsNewModal from './components/WhatsNewModal';
 import {
   afterRowUpdateFailed, applyRowAnswer, basketToApply, busyRetryDelay, buyHintText, clearedToast,
   estimatedTotal as estimateShoppingTotal, isRequirementRow, normalizeShoppingRows, printRow, removeFromBasket, restoredToast,
-  rollbackAfterDelete, rowAlreadyGone, rowContext, shownProduct, stepTarget, steppedRow, undoMerge,
+  rollbackAfterDelete, rowAlreadyGone, rowContext, shownProduct, stepTarget, steppedRow, swapAnswer, undoMerge,
   unknownBuyProducts, variantChips,
 } from './shoppingHints';
 
@@ -4646,7 +4646,7 @@ export default function App() {
         now - consumeLastTimeRef.current < SCAN_COOLDOWN_MS
       ) {
         addToast('Already scanned — wait a moment', 'info');
-        return;
+        return false;
       }
       consumeLastTimeRef.current = now;
       consumeLastBarcodeRef.current = barcode;
@@ -4665,7 +4665,7 @@ export default function App() {
             : 'Lookup failed — try again',
           s === 400 || s === 404 ? 'info' : 'error',
         );
-        return;
+        return false;
       }
 
       try {
@@ -5389,7 +5389,7 @@ export default function App() {
           product_id: child.id,
         });
         const [updated] = normalizeShoppingRows([resp.data]);
-        setShoppingList((prev) => prev.map((row) => (row.id === item.id ? updated : row)));
+        setShoppingList((prev) => swapAnswer(prev, item.id, updated));
         try { navigator.vibrate?.(30); } catch {}
         addToast(`Buying: ${child.name}`, 'success');
       } catch (err) {
@@ -5550,7 +5550,7 @@ export default function App() {
             return prev;
           });
           addToast(
-            apiErrorText(err, 'Failed to consume item. Please try again.'),
+            consumeScanErrorText(err, { name: productName }, 'Failed to consume item. Please try again.'),
             'error',
           );
         } finally {
@@ -5840,7 +5840,7 @@ export default function App() {
           }
           return [...prev, { ...originalItem, amount: 1 }];
         });
-        addToast(apiErrorText(err, 'Failed to consume item.'), 'error');
+        addToast(consumeScanErrorText(err, { name: productName }, 'Failed to consume item.'), 'error');
       } finally {
         if (!mutationFinalized) { mutationFinalized = true; pendingMutations.current--; }
       }
@@ -5900,7 +5900,7 @@ export default function App() {
       } catch (err) {
         setStockItems((prev) => [...prev, originalItem]);
         addToast(
-          apiErrorText(err, 'Failed to consume items.'),
+          consumeScanErrorText(err, { name: productName }, 'Failed to consume items.'),
           'error',
         );
       } finally {
@@ -6124,7 +6124,7 @@ export default function App() {
           }
           return [...prev, { ...originalItem, amount: 1 }];
         });
-        addToast(apiErrorText(err, 'Failed to mark as spoiled.'), 'error');
+        addToast(consumeScanErrorText(err, { name: productName }, 'Failed to mark as spoiled.'), 'error');
       } finally {
         if (!mutationFinalized) { mutationFinalized = true; pendingMutations.current--; }
       }

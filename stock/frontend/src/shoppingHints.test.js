@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {
   afterRowUpdateFailed, applyRowAnswer, basketToApply, busyRetryDelay, buyHintText, clearedToast, estimatedTotal, isRequirementRow,
   normalizeShoppingRows, printRow, removeFromBasket, restoredToast, rollbackAfterDelete,
-  rowAlreadyGone, rowContext, shownProduct, stepTarget, steppedRow, undoMerge, unknownBuyProducts, variantChips,
+  rowAlreadyGone, rowContext, shownProduct, stepTarget, steppedRow, swapAnswer, undoMerge, unknownBuyProducts, variantChips,
 } from './shoppingHints.js';
 
 const display = (dim, extra = {}) => ({ qty_text: '1', unit_abbr: null, unit_dimension: dim, ...extra });
@@ -112,6 +112,18 @@ test('applyRowAnswer keeps an untick', () => {
   assert.equal(next.done, false);
   assert.equal(next.pinned, false);
   assert.equal(next.amount, 3);
+});
+
+test('swapAnswer applies the answer to one row and keeps its tick and pin', () => {
+  const list = [
+    { id: 1, done: true, pinned: true, product_id: 3 },
+    { id: 2, done: false, pinned: false, product_id: 4 },
+  ];
+  const result = swapAnswer(list, 1, { id: 1, done: false, pinned: false, product_id: 9 });
+  assert.equal(result[0].product_id, 9);
+  assert.equal(result[0].done, true);
+  assert.equal(result[0].pinned, true);
+  assert.equal(result[1], list[1]);
 });
 
 test('the estimated total prices the product to buy and skips done rows', () => {
