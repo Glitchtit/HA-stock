@@ -11,10 +11,21 @@ const PACKS = {
   8: 'bag', 9: 'can', 10: 'bottle', 11: 'spray', 12: 'tube', 13: 'paw',
 };
 
+// Groups narrower than their aisle. "Liha & kala" keeps the steak.
+const OWN_PACKS = [
+  [/^(?!.*liha).*(kala|äyriäi)/i, 'fish'],
+  [/muna/i, 'eggs'],
+  [/juusto/i, 'cheese'],
+  [/^voi\b|margar/i, 'butter'],
+  [/paperi|nenäliin/i, 'roll'],
+];
+
 export function groupLook(groupName) {
-  // The aisle list only knows "vihannes", and HA-print mirrors that list.
-  const idx = /vihannek/i.test(groupName || '') ? 1 : aisleFor(groupName).idx;
-  if (idx !== OTHER_AISLE.idx) return { color: COLORS[idx % 4], pack: PACKS[idx] };
+  const { idx } = aisleFor(groupName);
+  if (idx !== OTHER_AISLE.idx) {
+    const own = OWN_PACKS.find(([re]) => re.test(groupName));
+    return { color: COLORS[idx % 4], pack: own ? own[1] : PACKS[idx] };
+  }
   let sum = 0;
   for (const ch of groupName || '') sum += ch.codePointAt(0);
   return { color: COLORS[sum % 4], pack: 'box' };

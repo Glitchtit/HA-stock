@@ -27,3 +27,25 @@ test('an unknown or missing group falls into Muut', () => {
   assert.equal(aisleFor(''), OTHER_AISLE);
   assert.equal(aisleFor(null), OTHER_AISLE);
 });
+
+test('group names from a real household sort into the right aisle', () => {
+  for (const [name, idx] of [
+    ['Vihannekset', 1],
+    ['Kasvisjuomat', 3],
+    ['Voi', 3],
+    ['Voi ja margariini', 3],
+    ['Jälkiruoat', 3],
+    ['Munat', 3],
+    ['Kala', 4],
+    ['Leivonnaiset', 2],
+    ['Leivonta', 7],
+    ['Tee', 9],
+    ['Vihreä tee', 9],
+    ['Kahvi ja tee', 9],
+    ['Kodin tarvikkeet', 11],
+    ['Nenäliina', 12],
+    ['Ravintolisät', 12],
+    ['Vaatteet', 99],
+    ['Tupakkatuotteet', 99],
+  ]) assert.equal(aisleFor(name).idx, idx, name);
+});
