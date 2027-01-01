@@ -58,6 +58,7 @@ export function Icon({ name, size = 24, filled = false, className = '' }) {
 const APPLE = 'M30 45c-7-6-23-3-23 15 0 16 11 27 18 27 2 0 3-1 5-1s3 1 5 1c7 0 18-11 18-27 0-18-16-21-23-15z';
 const LOAF = 'M9 86a4 4 0 0 1-4-4V64c-5-13 7-22 25-22s30 9 25 22v18a4 4 0 0 1-4 4z';
 const STEAK = 'M6 54c5-12 21-17 35-13 13 4 18 15 14 25-3 8-10 8-15 13-6 6-16 7-23 3C6 77 1 66 6 54z';
+const FISH = 'M4 64c7-13 18-18 29-16 7 1 11 5 15 10l9-9c2 8 2 21 0 29l-9-9c-4 5-8 9-15 10-11 2-22-2-29-15z';
 const PACKS = {
   can: (
     <>
@@ -194,6 +195,64 @@ const PACKS = {
       <path d="M34 52c5-1 9 1 11 5M32 63c4-1 7 0 9 3M20 72c3 1 6 0 8-2" fill="none" stroke="#f08a8a" strokeWidth="2.6" strokeLinecap="round" />
     </>
   ),
+  fish: (
+    <>
+      <path d={FISH} transform="translate(0 4)" fill="#174f7a" />
+      <path d={FISH} fill="#4aa8d8" />
+      <path d="M4 64c8 6 18 8 29 6 6-1 11-4 15-6v5c-4 5-8 9-15 10-11 2-22-2-29-15z" fill="#d3ecf7" />
+      <path d="M25 49c4-6 10-8 15-6-1 4-3 6-4 8z" fill="#2a7fb0" />
+      <path d="M20 55c3 5 3 12 0 17" fill="none" stroke="#2a7fb0" strokeWidth="2.6" strokeLinecap="round" />
+      <path d="M29 56c2 3 2 6 0 9M36 57c2 2 2 5 0 7" fill="none" stroke="#9fd6ee" strokeWidth="2.6" strokeLinecap="round" />
+      <circle cx="13" cy="61" r="2.6" fill="#140c1a" />
+    </>
+  ),
+  eggs: (
+    <>
+      <path d="M8 70c0-11 4-20 10-20s10 9 10 20z" fill="#f6dcc0" />
+      <path d="M32 70c0-11 4-20 10-20s10 9 10 20z" fill="#d9975f" />
+      <path d="M19 70c0-13 5-24 11-24s11 11 11 24z" fill="#e8b384" />
+      <path d="M25 60c0-4 1-6 3-8" fill="none" stroke="#fbe6d0" strokeWidth="3" strokeLinecap="round" />
+      <path d="M3 67q4.5-5 9 0t9 0 9 0 9 0 9 0 9 0l-3 18a5 5 0 0 1-5 4H11a5 5 0 0 1-5-4z" fill="#a7adbd" />
+      <path d="M43 67q2.5-3 5 0t9 0l-3 18a5 5 0 0 1-5 4h-9z" fill="#757c91" />
+      <path d="M13 76v6M22 76v6M31 76v6" stroke="#d5d9e3" strokeWidth="3" strokeLinecap="round" />
+    </>
+  ),
+  cheese: (
+    <>
+      <path d="M4 62 40 44c9 2 15 8 16 18z" fill="#ffe48a" />
+      <path d="M4 62h52v22a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z" fill="#ffc62e" />
+      <path d="M46 62h10v22a4 4 0 0 1-4 4h-6z" fill="#d4930c" />
+      <circle cx="17" cy="73" r="5" fill="#d4930c" />
+      <circle cx="32" cy="80" r="4" fill="#d4930c" />
+      <circle cx="35" cy="68" r="3" fill="#d4930c" />
+      <ellipse cx="36" cy="54" rx="5" ry="2.6" fill="#eab02a" />
+    </>
+  ),
+  butter: (
+    <>
+      <path d="M9 56 17 48h40l-8 8z" fill="#fff0b0" />
+      <path d="M9 56h40v22H9z" fill="#ffd84d" />
+      <path d="M49 56l8-8v22l-8 8z" fill="#dca41a" />
+      <path d="M25 56l8-8h24l-8 8z" fill="#ffffff" />
+      <path d="M25 56h24v22H25z" fill="#dce8f7" />
+      <path d="M49 56l8-8v22l-8 8z" fill="#9db9dd" />
+      <path d="M25 63h24v8H25z" fill="#2b6fd0" />
+      <path d="M49 63l8-8v8l-8 8z" fill="#1a4d9c" />
+      <path d="M3 78h48l6-6h1v7a7 7 0 0 1-7 7H10a7 7 0 0 1-7-7z" fill="#e2452f" />
+      <path d="M14 61v8" stroke="#fff6cf" strokeWidth="3" strokeLinecap="round" />
+    </>
+  ),
+  roll: (
+    <>
+      <path d="M8 50v32c0 4 9 7 20 7s20-3 20-7V50z" fill="#e6edf5" />
+      <path d="M38 50h10v32c0 3-4 5-10 6z" fill="#b6c4d4" />
+      <path d="M48 52h8v31l-4-3-4 3z" fill="#cfdae6" />
+      <ellipse cx="28" cy="50" rx="20" ry="9" fill="#ffffff" stroke="#b6c4d4" strokeWidth="1.5" />
+      <ellipse cx="28" cy="50" rx="7.5" ry="3.4" fill="#b57a45" />
+      <ellipse cx="28" cy="50.8" rx="4.5" ry="1.9" fill="#5b3413" />
+      <path d="M15 66h1M23 70h1M31 70h1M15 77h1M23 81h1M31 81h1" stroke="#9fb0c4" strokeWidth="2.6" strokeLinecap="round" />
+    </>
+  ),
   ice: (
     <>
       <rect x="25" y="62" width="10" height="28" rx="5" fill="#e8bd80" />
@@ -221,7 +280,7 @@ const PACKS = {
 };
 
 // Drawings that fill only the lower half of the 60 × 90 box.
-export const SHORT_PACKS = new Set(['apple', 'loaf', 'steak', 'tub', 'paw']);
+export const SHORT_PACKS = new Set(['apple', 'loaf', 'steak', 'tub', 'paw', 'fish', 'eggs', 'cheese', 'butter', 'roll']);
 
 export function Pack({ name, height = 48, className = '' }) {
   return (

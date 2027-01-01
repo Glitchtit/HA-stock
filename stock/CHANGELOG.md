@@ -1,3 +1,9 @@
+## 3.0.1
+
+- New drawings for fish, eggs, cheese, butter and paper
+- Shopping list: the groups Vihannekset, Voi, Leivonta, Jälkiruoat, Nenäliina, Ravintolisät and Kodin tarvikkeet are sorted into their aisle instead of last
+- Shopping list: Kasvisjuomat is next to the milk, and clothes and tobacco are no longer under Juomat
+
 ## 3.0.0
 
 - New look: every product group has its own colour and drawing, and drawn icons replace the emoji

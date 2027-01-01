@@ -10,7 +10,10 @@
 export const FI_AISLE_ORDER = [
   // 1 — Hedelmät & vihannekset
   ['hedelm',     1,  'Hedelmät & vihannekset'],
-  ['vihannes',   1,  'Hedelmät & vihannekset'],
+  ['vihanne',    1,  'Hedelmät & vihannekset'],
+  // oat and soy drinks stand with the milk, so before 'kasvi'
+  ['kasvisjuom', 3,  'Maitotuotteet'],
+  ['kasvijuom',  3,  'Maitotuotteet'],
   ['kasvi',      1,  'Hedelmät & vihannekset'],
   ['juures',     1,  'Hedelmät & vihannekset'],
   ['peruna',     1,  'Hedelmät & vihannekset'],
@@ -34,8 +37,10 @@ export const FI_AISLE_ORDER = [
   ['kerma',      3,  'Maitotuotteet'],
   ['margar',     3,  'Maitotuotteet'],
   ['levite',     3,  'Maitotuotteet'],
-  ['voi ',       3,  'Maitotuotteet'],
+  [' voi ',      3,  'Maitotuotteet'],
   ['muna',       3,  'Maitotuotteet'],
+  ['jälkiruo',   3,  'Maitotuotteet'],
+  ['jalkiruo',   3,  'Maitotuotteet'],
   // 4 — Liha & kala
   ['liha',       4,  'Liha & kala'],
   ['kala',       4,  'Liha & kala'],
@@ -82,6 +87,7 @@ export const FI_AISLE_ORDER = [
   ['hoyste',     7,  'Kuivamuonat'],
   ['pavut',      7,  'Kuivamuonat'],
   ['linss',      7,  'Kuivamuonat'],
+  ['leivonta',   7,  'Kuivamuonat'],
   // 8 — Makeiset & naposteltavat
   ['makeis',     8,  'Makeiset & naposteltavat'],
   ['snack',      8,  'Makeiset & naposteltavat'],
@@ -96,7 +102,9 @@ export const FI_AISLE_ORDER = [
   // 9 — Juomat
   ['juoma',      9,  'Juomat'],
   ['kahvi',      9,  'Juomat'],
-  ['tee',        9,  'Juomat'],
+  [' tee ',      9,  'Juomat'],
+  [' teet ',     9,  'Juomat'],
+  ['jäätee',     9,  'Juomat'],
   ['mehu',       9,  'Juomat'],
   ['virvoit',    9,  'Juomat'],
   ['limonad',    9,  'Juomat'],
@@ -116,6 +124,7 @@ export const FI_AISLE_ORDER = [
   ['pyyk',       11, 'Pesuaineet & kodinhoito'],
   ['astian',     11, 'Pesuaineet & kodinhoito'],
   ['kodinh',     11, 'Pesuaineet & kodinhoito'],
+  ['kodin tarv', 11, 'Pesuaineet & kodinhoito'],
   // 13 — Vauva & lemmikki  (listed BEFORE aisle 12 so 'vauva'/'lasten' wins
   // over 'vaippa'/'pyyhe' for products like "Vauvanvaipat", "Lastenpyyhkeet")
   ['vauva',      13, 'Vauva & lemmikki'],
@@ -139,12 +148,17 @@ export const FI_AISLE_ORDER = [
   ['paperi',     12, 'Hygienia & kosmetiikka'],
   ['pyyhe',      12, 'Hygienia & kosmetiikka'],
   ['vaippa',     12, 'Hygienia & kosmetiikka'],
+  ['nenäliin',   12, 'Hygienia & kosmetiikka'],
+  ['nenaliin',   12, 'Hygienia & kosmetiikka'],
+  ['ravintolis', 12, 'Hygienia & kosmetiikka'],
 ];
 export const OTHER_AISLE = { idx: 99, label: 'Muut' };
 
 export function aisleFor(groupName) {
-  const n = (groupName || '').toLowerCase();
-  if (!n) return OTHER_AISLE;
+  if (!groupName) return OTHER_AISLE;
+  // Padded, so a key such as ' voi ' or ' tee ' matches a whole word only:
+  // "Vaatteet" and "Tupakkatuotteet" are not tea.
+  const n = ` ${groupName.toLowerCase()} `;
   for (const [key, idx, label] of FI_AISLE_ORDER) {
     if (n.includes(key)) return { idx, label };
   }

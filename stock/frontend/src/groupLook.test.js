@@ -9,6 +9,13 @@ test('a known group gets the drawing of its aisle', () => {
   assert.equal(groupLook('Vihannekset').pack, 'apple');
 });
 
+test('a group narrower than its aisle gets its own drawing', () => {
+  for (const [name, pack] of [
+    ['Kala', 'fish'], ['Liha & kala', 'steak'], ['Munat', 'eggs'], ['Juusto', 'cheese'], ['Voi', 'butter'],
+    ['WC-paperi', 'roll'], ['Nenäliina', 'roll'], ['Maitotuotteet', 'carton'], ['Hygienia', 'tube'], ['Kasvisjuomat', 'carton'],
+  ]) assert.equal(groupLook(name).pack, pack, name);
+});
+
 test('neighbouring aisles on the shopping list differ in colour', () => {
   const labels = ['Hedelmät', 'Leipä', 'Maitotuotteet', 'Liha', 'Eineet', 'Pakaste', 'Kuivamuonat', 'Makeiset', 'Juomat', 'Alkoholi', 'Pesuaineet', 'Hygienia', 'Lemmikki'];
   const colors = labels.map((l) => groupLook(l).color);
