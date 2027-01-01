@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import axios from 'axios';
+import { Sheet } from './Sheet.jsx';
 
 // ---------------------------------------------------------------------------
 // Shopping Reconcile Modal
@@ -54,71 +55,39 @@ export default function ShoppingReconcileModal({ apiBase, proposals, onDone, onT
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-      <div className="bg-gray-800 text-white rounded-2xl px-5 py-5 max-w-sm w-full">
-        <h3 className="text-lg font-semibold">Different brand — tick off the list?</h3>
-        <p className="text-sm text-gray-300 mt-1">
-          You bought products that look like a different brand of something on
-          the list. Mark those rows as done?
-        </p>
-        <ul className="mt-4 space-y-2 max-h-72 overflow-y-auto">
-          {proposals.map((p) => {
-            const on = checked.has(p.shopping_row_id);
-            return (
-              <li key={p.shopping_row_id}>
-                <button
-                  type="button"
-                  onClick={() => toggle(p.shopping_row_id)}
-                  className={`w-full flex items-start gap-3 px-3 py-2 rounded-xl border text-left transition-colors ${
-                    on
-                      ? 'bg-brand-cobalt/20 border-brand-cobalt'
-                      : 'bg-gray-700/60 border-gray-700 hover:bg-gray-700'
-                  }`}
-                >
-                  <span
-                    className={`mt-0.5 w-5 h-5 flex-shrink-0 rounded border flex items-center justify-center text-xs ${
-                      on ? 'bg-brand-cobalt border-brand-cobalt text-white' : 'border-gray-500 text-transparent'
-                    }`}
-                    aria-hidden="true"
-                  >
-                    ✓
-                  </span>
-                  <span className="flex-1 min-w-0">
-                    <span className="block text-sm font-medium truncate">{p.shopping_name}</span>
-                    <span className="block text-xs text-gray-400 truncate">
-                      ← {p.bought_name}
-                      {p.amount && p.amount !== 1 ? ` ×${p.amount % 1 === 0 ? p.amount : p.amount.toFixed(1)}` : ''}
-                    </span>
-                  </span>
-                  {p.confidence === 'medium' && (
-                    <span className="text-[10px] uppercase tracking-wide text-amber-300/80 whitespace-nowrap mt-0.5">
-                       uncertain
-                    </span>
-                  )}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-        <div className="mt-5 flex flex-col gap-2">
-          <button
-            type="button"
-            disabled={submitting}
-            className="w-full py-3 rounded-xl bg-brand-cobalt hover:bg-brand-cobalt-400 font-semibold disabled:opacity-50"
-            onClick={confirm}
-          >
-            {submitting ? 'Marking…' : 'Mark selected as done'}
-          </button>
-          <button
-            type="button"
-            disabled={submitting}
-            className="w-full py-2 rounded-xl bg-gray-700 hover:bg-gray-600 disabled:opacity-50"
-            onClick={() => onDone?.()}
-          >
-            Skip
-          </button>
-        </div>
+    <Sheet title="Bought as another brand?" onClose={() => !submitting && onDone?.()}>
+      <p className="text-gray-300">
+        You bought products that look like a different brand of something on
+        the list. Mark those rows as done?
+      </p>
+      <ul className="mt-3 divide-y divide-gray-700">
+        {proposals.map((p) => (
+          <li key={p.shopping_row_id}>
+            <label className="flex items-center gap-3 min-h-[64px] py-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={checked.has(p.shopping_row_id)}
+                onChange={() => toggle(p.shopping_row_id)}
+                className="h-5 w-5 flex-shrink-0 accent-brand-orange"
+              />
+              <span className="flex-1 min-w-0">
+                <span className="block text-base font-semibold leading-tight break-words">{p.shopping_name}</span>
+                <span className="block text-sm text-gray-400 break-words">
+                  Bought {p.bought_name}
+                  {p.amount && p.amount !== 1 ? ` ×${p.amount % 1 === 0 ? p.amount : p.amount.toFixed(1)}` : ''}
+                </span>
+              </span>
+              {p.confidence === 'medium' && <span className="text-sm text-warn">Uncertain</span>}
+            </label>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-5 flex flex-col gap-2">
+        <button type="button" disabled={submitting} className="btn-primary" onClick={confirm}>
+          {submitting ? 'Marking…' : 'Mark selected as done'}
+        </button>
+        <button type="button" disabled={submitting} className="btn-text" onClick={() => onDone?.()}>Skip</button>
       </div>
-    </div>
+    </Sheet>
   );
 }

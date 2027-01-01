@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
+import { Icon } from './Graphics.jsx';
+import { Sheet } from './Sheet.jsx';
 
 // ---------------------------------------------------------------------------
 // Shopping Attribution Modal
@@ -201,79 +203,50 @@ export default function ShoppingAttributionModal({
       ? 'Checking…'
       : 'Crediting…';
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-        <div className="bg-gray-800 text-white rounded-2xl px-6 py-5">
-          {msg}
-        </div>
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-scrim">
+        <div className="bg-gray-800 text-white font-semibold rounded-2xl px-6 py-5" role="status">{msg}</div>
       </div>
     );
   }
 
   if (step === STEP_CONFIRM_DUPES) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-        <div className="bg-gray-800 text-white rounded-2xl px-5 py-5 max-w-sm w-full">
-          <h3 className="text-lg font-semibold">Already credited recently</h3>
-          <p className="text-sm text-gray-300 mt-2">
-            These people were already credited for shopping or scanning in
-            the last hour. Continue anyway?
-          </p>
-          <ul className="mt-3 space-y-1 max-h-72 overflow-y-auto text-sm">
-            {recentHits.map((h, i) => (
-              <li key={`${h.entity_id}-${i}`} className="flex items-center gap-2">
-                <span aria-hidden="true">{h.chore_icon || '🧾'}</span>
-                <span className="flex-1">
-                  <span className="font-medium">{h.name}</span>
-                  <span className="text-gray-400"> — {h.chore_name}</span>
-                </span>
-                {h.minutes_ago != null && (
-                  <span className="text-xs text-gray-400 whitespace-nowrap">
-                    {h.minutes_ago} min ago
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-          <div className="mt-5 flex flex-col gap-2">
-            <button
-              type="button"
-              className="w-full py-3 rounded-xl bg-brand-cobalt hover:bg-brand-cobalt-400 font-semibold"
-              onClick={() => submit()}
-            >
-              Yes, continue
-            </button>
-            <button
-              type="button"
-              className="w-full py-2 rounded-xl bg-gray-700 hover:bg-gray-600"
-              onClick={() => { setRecentHits([]); setStep(STEP_SCANNERS); }}
-            >
-              Back
-            </button>
-          </div>
+      <Sheet title="Already credited recently" onClose={onClose}>
+        <p className="text-gray-300">
+          These people were already credited for shopping or scanning in the
+          last hour. Continue anyway?
+        </p>
+        <ul className="mt-3 divide-y divide-gray-700">
+          {recentHits.map((h, i) => (
+            <li key={`${h.entity_id}-${i}`} className="flex items-center gap-3 min-h-[52px]">
+              <span className="flex-1 min-w-0">
+                <span className="font-semibold">{h.name}</span>
+                <span className="block text-sm text-gray-400">{h.chore_name}</span>
+              </span>
+              {h.minutes_ago != null && (
+                <span className="text-sm text-gray-400 whitespace-nowrap">{h.minutes_ago} min ago</span>
+              )}
+            </li>
+          ))}
+        </ul>
+        <div className="mt-5 flex flex-col gap-2">
+          <button type="button" className="btn-primary" onClick={() => submit()}>Yes, continue</button>
+          <button type="button" className="btn-quiet" onClick={() => { setRecentHits([]); setStep(STEP_SCANNERS); }}>Back</button>
         </div>
-      </div>
+      </Sheet>
     );
   }
 
   if (step === STEP_NOT_CONFIGURED) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-        <div className="bg-gray-800 text-white rounded-2xl px-6 py-5 max-w-sm w-full">
-          <h3 className="text-lg font-semibold">Chore mapping not configured</h3>
-          <p className="text-sm text-gray-300 mt-2">
-            Open the Chores add-on → Settings → Cross-app integrations and
-            pick a shopping chore and a scan/unpack chore. Then come back
-            and finish a shopping session again.
-          </p>
-          <button
-            type="button"
-            className="mt-4 w-full py-2 rounded-lg bg-brand-cobalt hover:bg-brand-cobalt-400 font-semibold"
-            onClick={onClose}
-          >
-            OK
-          </button>
-        </div>
-      </div>
+      <Sheet title="Chores are not linked yet" onClose={onClose}>
+        <p className="text-gray-300">
+          Open the Chores add-on, go to Settings, Cross-app integrations, and
+          pick a shopping chore and a scan/unpack chore. Then come back and
+          finish a shopping session again.
+        </p>
+        <button type="button" className="btn-primary mt-5 w-full" onClick={onClose}>OK</button>
+      </Sheet>
     );
   }
 
@@ -281,82 +254,45 @@ export default function ShoppingAttributionModal({
   const isShoppers = step === STEP_SHOPPERS;
   const picks = isShoppers ? shoppers : scanners;
   const setPicks = isShoppers ? setShoppers : setScanners;
-  const title = isShoppers ? 'Who did the shopping?' : 'Who did the scanning?';
+  const next = () => (isShoppers ? setStep(STEP_SCANNERS) : checkAndSubmit());
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-      <div className="bg-gray-800 text-white rounded-2xl px-5 py-5 max-w-sm w-full">
-        <h3 className="text-lg font-semibold">{title}</h3>
-        <p className="text-xs text-gray-400 mt-1">
-          {scanCount} item{scanCount === 1 ? '' : 's'} scanned this session.
-        </p>
-        <ul className="mt-4 space-y-2 max-h-72 overflow-y-auto">
-          {persons.map((p) => {
-            const picked = picks.includes(p.entity_id);
-            return (
-              <li key={p.entity_id}>
-                <button
-                  type="button"
-                  onClick={() => togglePick(picks, setPicks, p.entity_id)}
-                  className={`w-full flex items-center gap-3 px-3 py-2 rounded-xl border transition-colors ${
-                    picked
-                      ? 'bg-brand-cobalt/20 border-brand-cobalt'
-                      : 'bg-gray-700/60 border-gray-700 hover:bg-gray-700'
-                  }`}
-                >
-                  {p.avatar_url
-                    ? <img src={p.avatar_url} alt="" className="w-8 h-8 rounded-full" />
-                    : <span className="w-8 h-8 rounded-full bg-gray-600 flex items-center justify-center">👤</span>}
-                  <span className="flex-1 text-left">{p.name}</span>
-                  {picked && <span aria-hidden="true">✓</span>}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-        <div className="mt-5 flex flex-col gap-2">
-          <button
-            type="button"
-            className="w-full py-3 rounded-xl bg-brand-cobalt hover:bg-brand-cobalt-400 font-semibold disabled:opacity-50"
-            onClick={() => {
-              if (isShoppers) {
-                setStep(STEP_SCANNERS);
-              } else {
-                checkAndSubmit();
-              }
-            }}
-          >
-            {isShoppers ? 'Next' : 'Done'}
-          </button>
-          <button
-            type="button"
-            className="w-full py-2 rounded-xl bg-gray-700 hover:bg-gray-600"
-            onClick={() => {
-              setPicks([]);
-              if (isShoppers) {
-                setStep(STEP_SCANNERS);
-              } else {
-                checkAndSubmit();
-              }
-            }}
-          >
-            Skip this role
-          </button>
-          <button
-            type="button"
-            className="w-full py-2 rounded-xl text-gray-400 hover:text-white text-sm"
-            onClick={() => {
-              if (isShoppers) {
-                onClose?.();
-              } else {
-                setStep(STEP_SHOPPERS);
-              }
-            }}
-          >
-            {isShoppers ? 'Cancel' : 'Back'}
-          </button>
-        </div>
+    <Sheet title={isShoppers ? 'Who did the shopping?' : 'Who did the scanning?'} onClose={onClose}>
+      <p className="text-gray-400">{scanCount} item{scanCount === 1 ? '' : 's'} scanned this session.</p>
+      <ul className="mt-4 space-y-2">
+        {persons.map((p) => {
+          const picked = picks.includes(p.entity_id);
+          return (
+            <li key={p.entity_id}>
+              <button
+                type="button"
+                onClick={() => togglePick(picks, setPicks, p.entity_id)}
+                aria-pressed={picked}
+                className={`w-full min-h-[60px] flex items-center gap-3 px-3 rounded-2xl bg-gray-700 text-base font-semibold text-left transition-colors hover:bg-gray-600 ${
+                  picked ? 'ring-2 ring-inset ring-brand-orange' : ''
+                }`}
+              >
+                {p.avatar_url
+                  ? <img src={p.avatar_url} alt="" className="w-10 h-10 rounded-full object-cover" />
+                  : <span className="w-10 h-10 rounded-full bg-gray-600 flex items-center justify-center"><Icon name="person" /></span>}
+                <span className="flex-1 min-w-0 truncate">{p.name}</span>
+                {picked && <Icon name="check" className="text-brand-orange" />}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="mt-5 flex flex-col gap-2">
+        <button type="button" className="btn-primary" onClick={next}>{isShoppers ? 'Next' : 'Done'}</button>
+        <button type="button" className="btn-quiet" onClick={() => { setPicks([]); next(); }}>Skip this role</button>
+        <button
+          type="button"
+          className="btn-text"
+          onClick={() => (isShoppers ? onClose?.() : setStep(STEP_SHOPPERS))}
+        >
+          {isShoppers ? 'Cancel' : 'Back'}
+        </button>
       </div>
-    </div>
+    </Sheet>
   );
 }
