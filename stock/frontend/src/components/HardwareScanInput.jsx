@@ -1,7 +1,5 @@
 import { useEffect, useRef } from 'react';
-
-const isEditable = (node) =>
-  node?.tagName === 'INPUT' || node?.tagName === 'TEXTAREA' || node?.isContentEditable;
+import { isEditable } from '../editable.js';
 
 // Captures input from a Bluetooth (HID) barcode scanner without ever raising
 // Android's on-screen keyboard.
