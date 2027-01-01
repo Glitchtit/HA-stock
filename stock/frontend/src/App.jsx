@@ -2789,11 +2789,11 @@ function ReceiptModal({ products, onClose, onCommitted, onToast }) {
                         </p>
                       </div>
                       <input
-                        type="number"
+                        type="text"
+                        inputMode="decimal"
+                        aria-label={`Amount, line ${idx + 1}`}
                         value={ov.qty}
                         onChange={(e) => setLineField(idx, { qty: e.target.value })}
-                        step="0.1"
-                        min="0.1"
                         disabled={ov.ignored}
                         className="w-16 px-2 py-1 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm text-right disabled:opacity-50"
                       />

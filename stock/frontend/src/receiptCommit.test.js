@@ -103,3 +103,28 @@ test('an empty or invalid quantity falls back to 1', () => {
   const overrides = { 0: ov(1, { qty: '' }), 1: ov(2, { qty: 'x' }), 2: ov(3, { qty: '0.5' }) };
   assert.deepEqual(receiptCommitLines(lines, overrides).map((r) => r.amount), [1, 1, 0.5]);
 });
+
+test('a comma decimal amount is parsed as a decimal', () => {
+  const lines = [{ price: 1 }];
+  assert.equal(receiptCommitLines(lines, { 0: ov(1, { qty: '1,5' }) })[0].amount, 1.5);
+});
+
+test('surrounding spaces in an amount are ignored', () => {
+  const lines = [{ price: 1 }];
+  assert.equal(receiptCommitLines(lines, { 0: ov(1, { qty: ' 2.5 ' }) })[0].amount, 2.5);
+});
+
+test('a zero amount falls back to the parsed line quantity', () => {
+  const lines = [{ price: 1, qty: 2 }];
+  assert.equal(receiptCommitLines(lines, { 0: ov(1, { qty: '0' }) })[0].amount, 2);
+});
+
+test('an empty amount falls back to the parsed line quantity', () => {
+  const lines = [{ price: 1, qty: 3 }];
+  assert.equal(receiptCommitLines(lines, { 0: ov(1, { qty: '' }) })[0].amount, 3);
+});
+
+test('an unreadable amount falls back to 1 when the line has no quantity', () => {
+  const lines = [{ price: 1 }];
+  assert.equal(receiptCommitLines(lines, { 0: ov(1, { qty: 'abc' }) })[0].amount, 1);
+});
