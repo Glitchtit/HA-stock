@@ -1,3 +1,9 @@
+## 2.14.28
+
+- A scan right after ticking a checkbox in Suggestions or Recurring purchases is no longer lost
+- A hardware scan into the shopping list's add box is handled as a scan, not added as a note
+- A receipt amount typed as "1,5" is 1.5, not 15; an empty or zero amount uses the receipt's own quantity instead of 1
+
 ## 2.14.27
 
 - A tick or pin made on a shopping row while its product swap is saving no longer gets undone

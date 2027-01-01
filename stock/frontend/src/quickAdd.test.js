@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { submitNote, topProduct } from './quickAdd.js';
+import { enterAction, submitNote, topProduct } from './quickAdd.js';
 
 test('a note that was added clears the box', async () => {
   let got;
@@ -92,4 +92,18 @@ test('the shopping quick-add input handles Enter', () => {
     QUICK_ADD.includes('topProduct('),
     'the ShoppingQuickAdd key handler does not call topProduct',
   );
+});
+
+test('with the hardware scanner on, a barcode typed into the box is a scan', () => {
+  assert.equal(enterAction('6410405082657', { hardware: true }), 'scan');
+  assert.equal(enterAction('00000000', { hardware: true }), 'scan');
+  assert.equal(enterAction('6410405082657', { hardware: true, hasProduct: true }), 'scan');
+});
+
+test('without the hardware scanner, or for words, Enter adds a product or a note', () => {
+  assert.equal(enterAction('6410405082657', { hardware: false }), 'note');
+  assert.equal(enterAction('maito', { hardware: true }), 'note');
+  assert.equal(enterAction('maito', { hardware: true, hasProduct: true }), 'product');
+  assert.equal(enterAction('1234567', { hardware: true }), 'note');
+  assert.equal(enterAction('2 maitoa', { hardware: true }), 'note');
 });

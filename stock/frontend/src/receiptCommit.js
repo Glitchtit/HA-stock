@@ -17,9 +17,14 @@ function commitTargets(lines, overrides) {
 
 export function receiptCommitLines(lines, overrides) {
   return commitTargets(lines, overrides).map(({ line, ov }) => {
+    const typed = Number(String(ov.qty ?? '').trim().replace(',', '.'));
+    const parsed = Number(line?.qty);
+    const amount = String(ov.qty ?? '').trim() !== '' && Number.isFinite(typed) && typed > 0
+      ? typed
+      : (Number.isFinite(parsed) && parsed > 0 ? parsed : 1);
     const out = {
       product_id: ov.productId,
-      amount: Number(ov.qty) || 1,
+      amount,
       unit_id: ov.unitId,
       note: 'receipt',
     };
