@@ -205,8 +205,8 @@ test('shownProduct falls back to the row product (unknown buy product, no pick, 
 });
 
 test('the context line names the generic item, then the note', () => {
-  assert.equal(rowContext(conceptRow(), cream, pirkka), 'Crème fraîche · 📝 From recipe: Piirakka');
-  assert.equal(rowContext(conceptRow(), cream, cream), '📝 From recipe: Piirakka');
+  assert.equal(rowContext(conceptRow(), cream, pirkka), 'Crème fraîche · From recipe: Piirakka');
+  assert.equal(rowContext(conceptRow(), cream, cream), 'From recipe: Piirakka');
   assert.equal(rowContext({ ...conceptRow(), note: '' }, cream, cream), '');
 });
 

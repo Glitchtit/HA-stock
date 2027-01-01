@@ -2,7 +2,11 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import axios from 'axios';
 import { Html5Qrcode } from 'html5-qrcode';
 import { HardwareScanInput } from './components/HardwareScanInput';
-import { groupCount, qtyText, stockText } from './stockFormat.js';
+import { groupCount, openedCount, qtyText } from './stockFormat.js';
+import { groupLook, locationIcon } from './groupLook.js';
+import { storeCoverage } from './storeCoverage.js';
+import { Icon, Pack, SHORT_PACKS } from './components/Graphics.jsx';
+import { Sheet, Switch, useEscape } from './components/Sheet.jsx';
 import { countsToKeep, inventoryAdjustments, scanUnits } from './inventoryCount.js';
 import { receiptCommitLines, receiptCommitOutcome, receiptCommitErrorText } from './receiptCommit.js';
 import { apiErrorText, consumeScanErrorText } from './apiError.js';
@@ -88,27 +92,104 @@ function cacheRead(key) {
 // Shows the product image; falls back to a neutral placeholder so every row
 // keeps the same dimensions.
 // ---------------------------------------------------------------------------
-function ProductThumbnail({ imageUrl, name }) {
-  const [failed, setFailed] = useState(false);
+const PLAIN_LOOK = groupLook('');
 
-  if (!imageUrl || failed) {
-    return (
-      <div
-        className="w-12 h-12 flex-shrink-0 rounded-lg bg-gray-700 flex items-center justify-center text-2xl select-none"
-        aria-hidden="true"
-      >
-        🥫
-      </div>
-    );
-  }
+function ProductThumbnail({ imageUrl, name, look = PLAIN_LOOK, size = 'w-[50px] h-[50px] rounded-[10px]' }) {
+  const [failed, setFailed] = useState(false);
+  const missing = !imageUrl || failed;
 
   return (
-    <img
-      src={imageUrl}
-      alt={name}
-      className="w-12 h-12 flex-shrink-0 rounded-lg object-cover"
-      onError={() => setFailed(true)}
-    />
+    <span className={`${size} flex-shrink-0 bg-white flex items-center justify-center overflow-hidden`}>
+      {missing ? (
+        <Pack name={look.pack} height="76%" />
+      ) : (
+        <img
+          src={imageUrl}
+          alt={name}
+          loading="lazy"
+          className="w-full h-full object-contain p-[6%]"
+          onError={() => setFailed(true)}
+        />
+      )}
+    </span>
+  );
+}
+
+// A number that ticks when it changes, and stays still when first shown.
+function Count({ value }) {
+  const first = useRef(value);
+  return <span key={value} className={value === first.current ? '' : 'count-tick'}>{value}</span>;
+}
+
+// Layout from the window width: the rail from 768 px, the shopping list docked
+// beside the stock from 1100 px, and as many group columns as fit between.
+const RAIL_PX = 196;
+const DOCK_PX = 384;
+function layoutFor(width) {
+  const docked = width >= 1100;
+  const free = width - (width >= 768 ? RAIL_PX : 0) - (docked ? DOCK_PX : 0);
+  return { docked, columns: Math.max(1, Math.min(4, Math.floor(free / 320))) };
+}
+function useLayout() {
+  const [layout, setLayout] = useState(() => layoutFor(window.innerWidth));
+  useEffect(() => {
+    const onResize = () => setLayout((prev) => {
+      const next = layoutFor(window.innerWidth);
+      return next.docked === prev.docked && next.columns === prev.columns ? prev : next;
+    });
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
+  return layout;
+}
+
+// Stock, Use soon, Shopping and Scan: a bar under the thumb on phones, a rail
+// on the left from 768 px.
+function Navigation({ page, soonCount, shoppingCount, onStock, onUseSoon, onShopping, onScan }) {
+  const items = [
+    { id: 'stock', icon: 'shelf', label: 'Stock', onClick: onStock },
+    { id: 'soon', icon: 'soon', label: 'Use soon', onClick: onUseSoon, count: soonCount },
+    { id: 'shopping', icon: 'cart', label: 'Shopping', onClick: onShopping, count: shoppingCount },
+  ];
+  return (
+    <nav
+      aria-label="Main"
+      className="fixed z-40 inset-x-0 bottom-0 bg-gray-900 border-t border-gray-700 flex items-center px-2 md:inset-y-0 md:right-auto md:w-[196px] md:flex-col md:items-stretch md:gap-1.5 md:px-3 md:pt-5 md:border-t-0 md:border-r"
+      style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+    >
+      {items.map((it) => (
+        <button
+          key={it.id}
+          onClick={it.onClick}
+          aria-current={page === it.id ? 'page' : undefined}
+          className={`flex-1 h-[71px] flex flex-col items-center justify-center gap-1 text-xs font-semibold transition-colors md:flex-none md:h-12 md:flex-row md:justify-start md:gap-3 md:px-3.5 md:rounded-xl md:text-base ${
+            page === it.id ? 'text-white md:bg-gray-700' : 'text-gray-400 hover:text-white'
+          }`}
+        >
+          <span className="relative md:static">
+            <Icon name={it.icon} />
+            {it.count > 0 && (
+              <span className="absolute -top-1.5 left-4 min-w-[19px] h-[19px] px-1 rounded-full bg-brand-orange text-gray-900 text-xs font-bold flex items-center justify-center md:hidden">
+                {it.count > 99 ? '99+' : it.count}
+              </span>
+            )}
+          </span>
+          {it.label}
+          {it.count > 0 && (
+            <span className="hidden md:flex ml-auto min-w-[22px] h-[22px] px-1.5 rounded-full bg-brand-orange text-gray-900 text-[13px] font-bold items-center justify-center" aria-hidden="true">
+              {it.count > 99 ? '99+' : it.count}
+            </span>
+          )}
+        </button>
+      ))}
+      <button
+        onClick={onScan}
+        className="btn-primary ml-2 flex items-center justify-center gap-2 md:order-first md:ml-0 md:mb-3 md:min-h-[54px]"
+      >
+        <Icon name="scan" />
+        Scan
+      </button>
+    </nav>
   );
 }
 
@@ -133,22 +214,6 @@ function shortStoreName(name) {
     if (name.startsWith(prefix)) return short + name.slice(prefix.length);
   }
   return name;
-}
-
-// One availability chip. Green = this store carries every remaining list item.
-function StoreChip({ store, green }) {
-  return (
-    <span
-      title={`${store.name}${store.price != null ? ` — ${store.price.toFixed(2).replace('.', ',')} €` : ''}`}
-      className={`text-[10px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded border whitespace-nowrap ${
-        green
-          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-          : 'bg-blue-500/20 text-blue-300 border-blue-500/40'
-      }`}
-    >
-      {shortStoreName(store.name)}
-    </span>
-  );
 }
 
 // ---------------------------------------------------------------------------
@@ -202,6 +267,10 @@ function getKplUnitId() {
 // ---------------------------------------------------------------------------
 function ProductDetailOverlay({
   item,
+  groupName,
+  locationName,
+  docked,
+  onShoppingList,
   unitAbbrById,
   parentProduct,
   onClose,
@@ -219,13 +288,18 @@ function ProductDetailOverlay({
   // whatever button happens to sit at those coordinates.
   // Solution: disable ALL pointer events on the overlay for 350ms, then enable.
   // Destructive buttons also stay disabled (semantic/a11y) via the same flag.
+  // Keyed on the product, not the stock row: a new amount must not lock the
+  // buttons, or quick repeated taps on −/+ get lost.
+  const productId = item?.product_id;
   const [interactive, setInteractive] = useState(false);
   useEffect(() => {
-    if (!item) return;
+    if (productId == null) return;
     setInteractive(false);
     const id = setTimeout(() => setInteractive(true), 500);
     return () => clearTimeout(id);
-  }, [item]);
+  }, [productId]);
+  // A dialog opened from here (Keep in stock) gets Escape first.
+  useEscape(() => { if (item && !document.querySelector('[aria-modal]')) onClose(); });
 
   if (!item) return null;
 
@@ -237,117 +311,112 @@ function ProductDetailOverlay({
   const parentMinStock = parseFloat(parentProduct?.min_stock_amount ?? 0);
   const parentKept = !isKept && parentMinStock >= 1;
 
+  const opened = openedCount(item.amount_opened);
+  const empty = item.amount <= 0 || !interactive;
+  const look = groupLook(groupName);
+  const details = [
+    locationName,
+    opened > 0 ? `${opened} opened` : null,
+  ].filter(Boolean).join(', ');
+
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm overlay-enter"
-      style={{ pointerEvents: interactive ? 'auto' : 'none' }}
-      onClick={onClose}
-    >
-      <div
-        className="bg-gray-800 rounded-2xl shadow-2xl w-full max-w-sm mx-4 overflow-hidden overlay-card-enter"
-        onClick={(e) => e.stopPropagation()}
+    <>
+      {/* Beside the stock list there is nothing to cover: the list stays usable. */}
+      {!docked && (
+        <div
+          className="hidden md:block fixed inset-0 z-[45] bg-scrim overlay-enter"
+          style={{ pointerEvents: interactive ? 'auto' : 'none' }}
+          onClick={onClose}
+        />
+      )}
+      <section
+        role="dialog"
+        aria-label={name}
+        className="fixed z-50 inset-0 md:left-auto md:w-[384px] bg-gray-950 md:border-l border-gray-700 overflow-y-auto panel-enter"
+        style={{ pointerEvents: interactive ? 'auto' : 'none', paddingBottom: 'env(safe-area-inset-bottom)' }}
       >
-        {/* Close button */}
-        <div className="flex justify-end p-2">
+        <div
+          className="relative overflow-hidden flex items-center justify-center"
+          style={{ backgroundColor: look.color, paddingTop: 'calc(env(safe-area-inset-top) + 36px)', paddingBottom: 36 }}
+        >
+          <Pack name={look.pack} height={330} className="absolute -right-9 top-16 rotate-[16deg] opacity-20" />
+          <ProductThumbnail
+            key={productId}
+            imageUrl={imgUrl}
+            name={name}
+            look={look}
+            size="relative w-[min(58vw,30vh,230px)] h-[min(58vw,30vh,230px)] rounded-[40px]"
+          />
           <button
             onClick={onClose}
-            className="text-gray-400 hover:text-gray-200 text-2xl leading-none px-2"
+            className="icon-btn absolute left-2 text-white hover:bg-white/15 active:bg-white/15"
+            style={{ top: 'calc(env(safe-area-inset-top) + 8px)' }}
             aria-label="Close"
           >
-            ✕
+            <Icon name="close" />
           </button>
         </div>
 
-        {/* Product image */}
-        <div className="flex justify-center px-6 pb-4">
-          <OverlayImage imageUrl={imgUrl} name={name} />
-        </div>
+        <div className="px-4 pt-5 pb-6 max-w-lg mx-auto">
+          <h2 className="heading text-2xl break-words">{name}</h2>
+          {details && <p className="mt-1.5 text-base text-gray-400">{details}</p>}
 
-        {/* Product info */}
-        <div className="px-6 pb-4 text-center">
-          <h2 className="text-xl font-bold text-gray-100">{name}</h2>
-          <p className="text-gray-400 mt-1">
-            {stockText(item.amount, item.amount_opened, item.product, unitAbbrById)}
-          </p>
-        </div>
-
-        {/* Action buttons */}
-        <div className="px-6 pb-6 space-y-3">
-          {/* Row 1: +1 | -1 (side-by-side) */}
-          <div className="flex gap-2">
-            <button
-              onClick={onAdd}
-              className="flex-1 py-3 rounded-xl font-bold text-white text-base bg-emerald-500 hover:bg-emerald-600 active:bg-emerald-700 transition-colors disabled:opacity-40"
-              disabled={!interactive}
-            >
-              +1
+          <div className="flex items-center gap-3 mt-5">
+            <button onClick={onConsume} disabled={empty} className="btn-quiet w-[72px] h-[72px] flex items-center justify-center" aria-label="Consume one">
+              <Icon name="minus" size={28} />
             </button>
-            <button
-              onClick={onConsume}
-              className="flex-1 py-3 rounded-xl font-bold text-white text-base bg-red-500 hover:bg-red-600 active:bg-red-700 transition-colors disabled:opacity-40"
-              disabled={item.amount <= 0 || !interactive}
-            >
-              −1
+            <p className="flex-1 min-w-0 text-center">
+              <span className="heading block text-[40px] leading-none">
+                <Count value={qtyText(item.amount, item.product, unitAbbrById)} />
+              </span>
+              <span className="text-sm text-gray-400">in stock</span>
+            </p>
+            <button onClick={onAdd} disabled={!interactive} className="btn-primary w-[72px] h-[72px] flex items-center justify-center" aria-label="Add one">
+              <Icon name="plus" size={28} />
             </button>
           </div>
 
-          {/* Row 2: Keep in stock | Add to Shopping */}
-          <div className="flex gap-2">
+          <div className="grid grid-cols-3 gap-2 mt-3">
+            <button onClick={onOpen} disabled={empty} className="btn-quiet px-1">Open 1</button>
+            <button onClick={onConsumeAll} disabled={empty} className="btn-quiet px-1">Consume all</button>
+            <button onClick={onSpoil} disabled={empty} className="btn-quiet px-1 text-danger">Spoiled</button>
+          </div>
+
+          <div className="mt-4 divide-y divide-gray-700 border-y border-gray-700">
             <button
               onClick={onToggleKeep}
               disabled={!interactive}
-              className={`flex-1 py-3 rounded-xl font-semibold text-white text-sm transition-colors disabled:opacity-40 ${
-                isKept
-                  ? 'bg-red-500 hover:bg-red-600 active:bg-red-700'
-                  : parentKept
-                    ? 'bg-amber-500 hover:bg-amber-600 active:bg-amber-700'
-                    : 'bg-emerald-500 hover:bg-emerald-600 active:bg-emerald-700'
-              }`}
+              role="switch"
+              aria-checked={isKept || parentKept}
+              className="w-full min-h-[64px] py-2 flex items-center justify-between gap-3 text-left"
             >
-              {isKept
-                ? 'Do not keep'
-                : parentKept
-                  ? `${parentProduct.name} is kept in stock`
-                  : 'Keep in stock'}
+              <span className="min-w-0">
+                <span className="block text-base font-semibold">Keep in stock</span>
+                <span className="block text-sm text-gray-400">
+                  {parentKept
+                    ? `Kept through ${parentProduct.name}`
+                    : 'Goes on the shopping list when it runs low'}
+                </span>
+              </span>
+              <Switch on={isKept || parentKept} />
             </button>
             <button
               onClick={onAddToShopping}
               disabled={!interactive || !onAddToShopping}
-              className="flex-1 py-3 rounded-xl font-semibold text-white text-sm bg-brand-cobalt hover:bg-brand-cobalt-400 active:bg-brand-cobalt-600 transition-colors disabled:opacity-40"
+              className="w-full min-h-[64px] py-2 flex items-center justify-between gap-3 text-left"
             >
-              🛒 Add to Shopping
+              <span>
+                <span className="block text-base font-semibold">Add to shopping list</span>
+                <span className="block text-sm text-gray-400">
+                  {onShoppingList ? 'Already on the list, adds one more' : 'Not on the list now'}
+                </span>
+              </span>
+              <span className="w-[50px] flex justify-center"><Icon name="plus" /></span>
             </button>
           </div>
-
-          {/* Consume all */}
-          <button
-            onClick={onConsumeAll}
-            className="w-full py-3 rounded-xl font-semibold text-white text-sm bg-red-500 hover:bg-red-600 active:bg-red-700 transition-colors disabled:opacity-40"
-            disabled={item.amount <= 0 || !interactive}
-          >
-            Consume all
-          </button>
-
-          {/* Open one */}
-          <button
-            onClick={onOpen}
-            className="w-full py-3 rounded-xl font-semibold text-white text-sm bg-amber-500 hover:bg-amber-600 active:bg-amber-700 transition-colors disabled:opacity-40"
-            disabled={item.amount <= 0 || !interactive}
-          >
-            Open 1
-          </button>
-
-          {/* Spoiled — consume 1 and log as spoil in history */}
-          <button
-            onClick={onSpoil}
-            className="w-full py-3 rounded-xl font-semibold text-white text-sm bg-rose-700 hover:bg-rose-800 active:bg-rose-900 transition-colors disabled:opacity-40"
-            disabled={item.amount <= 0 || !interactive}
-          >
-            Spoiled
-          </button>
         </div>
-      </div>
-    </div>
+      </section>
+    </>
   );
 }
 
@@ -359,98 +428,29 @@ function ProductDetailOverlay({
 function KeepInStockDialog({ mode, productName, parentName, onKeepParent, onKeepThis, onStopKeepingParent, onClose }) {
   const isParentKept = mode === 'parent_kept';
   return (
-    <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 backdrop-blur-sm overlay-enter"
-      onClick={onClose}
-    >
-      <div
-        className="bg-gray-800 rounded-2xl shadow-2xl w-full max-w-xs mx-4 p-6 overlay-card-enter"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <h3 className="text-lg font-bold text-gray-100 text-center mb-2">
-          {isParentKept ? 'Parent is kept in stock' : 'Keep in stock'}
-        </h3>
-        <p className="text-gray-400 text-sm text-center mb-5">
-          {isParentKept ? (
-            <>
-              <span className="font-semibold text-gray-200">{parentName}</span>{' '}
-              is already kept in stock for{' '}
-              <span className="font-semibold text-gray-200">{productName}</span>.
-            </>
-          ) : (
-            <>
-              <span className="font-semibold text-gray-200">{productName}</span> is
-              grouped under{' '}
-              <span className="font-semibold text-gray-200">{parentName}</span>.
-              Which should be kept in stock?
-            </>
-          )}
-        </p>
-        <div className="space-y-2">
-          {isParentKept ? (
-            <>
-              <button
-                onClick={onStopKeepingParent}
-                className="w-full py-3 rounded-xl font-semibold text-white text-sm bg-red-500 hover:bg-red-600 active:bg-red-700 transition-colors"
-              >
-                Stop keeping "{parentName}"
-              </button>
-              <button
-                onClick={onKeepThis}
-                className="w-full py-3 rounded-xl font-semibold text-white text-sm bg-emerald-500 hover:bg-emerald-600 active:bg-emerald-700 transition-colors"
-              >
-                Keep "{productName}" as well
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                onClick={onKeepParent}
-                className="w-full py-3 rounded-xl font-semibold text-white text-sm bg-emerald-500 hover:bg-emerald-600 active:bg-emerald-700 transition-colors"
-              >
-                Keep "{parentName}"
-              </button>
-              <button
-                onClick={onKeepThis}
-                className="w-full py-3 rounded-xl font-semibold text-white text-sm bg-amber-500 hover:bg-amber-600 active:bg-amber-700 transition-colors"
-              >
-                Keep only "{productName}"
-              </button>
-            </>
-          )}
-          <button
-            onClick={onClose}
-            className="w-full py-2 rounded-xl font-semibold text-gray-400 text-sm hover:text-gray-200 transition-colors"
-          >
-            Cancel
-          </button>
-        </div>
+    <Sheet title={isParentKept ? 'Already kept in stock' : 'Keep in stock'} onClose={onClose}>
+      <p className="text-gray-300 mb-5">
+        {isParentKept ? (
+          <><b className="text-white">{parentName}</b> is already kept in stock for <b className="text-white">{productName}</b>.</>
+        ) : (
+          <><b className="text-white">{productName}</b> is grouped under <b className="text-white">{parentName}</b>. Which should be kept in stock?</>
+        )}
+      </p>
+      <div className="flex flex-col gap-2">
+        {isParentKept ? (
+          <>
+            <button onClick={onKeepThis} className="btn-primary">Keep "{productName}" as well</button>
+            <button onClick={onStopKeepingParent} className="btn-quiet text-danger">Stop keeping "{parentName}"</button>
+          </>
+        ) : (
+          <>
+            <button onClick={onKeepParent} className="btn-primary">Keep "{parentName}"</button>
+            <button onClick={onKeepThis} className="btn-quiet">Keep only "{productName}"</button>
+          </>
+        )}
+        <button onClick={onClose} className="btn-text">Cancel</button>
       </div>
-    </div>
-  );
-}
-
-function OverlayImage({ imageUrl, name }) {
-  const [failed, setFailed] = useState(false);
-
-  if (!imageUrl || failed) {
-    return (
-      <div
-        className="w-40 h-40 rounded-xl bg-gray-700 flex items-center justify-center text-6xl select-none"
-        aria-hidden="true"
-      >
-        🥫
-      </div>
-    );
-  }
-
-  return (
-    <img
-      src={imageUrl}
-      alt={name}
-      className="w-40 h-40 rounded-xl object-cover"
-      onError={() => setFailed(true)}
-    />
+    </Sheet>
   );
 }
 
@@ -464,7 +464,7 @@ function OverlayImage({ imageUrl, name }) {
 //       • Drag left/right → consume/add
 //       • Drag down → mark as "opened"
 // ---------------------------------------------------------------------------
-function SwipeableProductRow({ item, unitAbbrById, onConsume, onAdd, onOpen, onItemClick }) {
+function SwipeableProductRow({ item, look, unitAbbrById, onConsume, onAdd, onOpen, onItemClick }) {
   const rowRef = useRef(null);
   const addBgRef = useRef(null);
   const consumeBgRef = useRef(null);
@@ -543,6 +543,12 @@ function SwipeableProductRow({ item, unitAbbrById, onConsume, onAdd, onOpen, onI
 
     const onStart = (e) => {
       if (touchState.current.phase === 'animating') return;
+      // The −/+ buttons (shown where there is a pointer that hovers) handle
+      // their own taps: no swipe, no long press and no opening the product.
+      if (e.target.closest('[data-step]')) {
+        touchState.current = { startX: 0, startY: 0, startTime: 0, phase: 'scroll', moved: false };
+        return;
+      }
       const t = e.touches[0];
       touchState.current = {
         startX: t.clientX,
@@ -787,44 +793,47 @@ function SwipeableProductRow({ item, unitAbbrById, onConsume, onAdd, onOpen, onI
   }, [animateOut, springBack]);
 
   const name = item.product?.name ?? 'Unknown Product';
+  const opened = openedCount(item.amount_opened);
+  const step = (e, callback) => {
+    e.stopPropagation();
+    callback(pidRef.current);
+  };
+  const stepClass = 'icon-btn hover:bg-gray-600';
+  const qty = qtyText(item.amount, item.product, unitAbbrById);
 
   return (
-    <li className="relative overflow-hidden border-b border-gray-700 last:border-b-0">
-      {/* +1 background (green, left-aligned) */}
+    <li className="group relative overflow-hidden border-t border-gray-700/60 first:border-t-0">
+      {/* Revealed by swiping right, swiping left and dragging down */}
       <div
         ref={addBgRef}
-        className="absolute inset-0 bg-emerald-600 flex items-center pl-5 text-white font-bold text-lg select-none"
+        className="absolute inset-0 bg-group-sky text-white flex items-center pl-6 heading text-xl select-none"
         style={{ opacity: 0 }}
         aria-hidden="true"
       >
         +1
       </div>
-      {/* −1 background (red, right-aligned) */}
       <div
         ref={consumeBgRef}
-        className="absolute inset-0 bg-red-600 flex items-center justify-end pr-5 text-white font-bold text-lg select-none"
+        className="absolute inset-0 bg-group-clay text-white flex items-center justify-end pr-6 heading text-xl select-none"
         style={{ opacity: 0 }}
         aria-hidden="true"
       >
         −1
       </div>
-      {/* Open background (amber, centered) */}
       <div
         ref={openBgRef}
-        className="absolute inset-0 bg-amber-500 flex items-center justify-center text-white font-bold text-lg select-none"
+        className="absolute inset-0 bg-group-teal text-white flex items-center justify-center gap-2 heading text-xl select-none"
         style={{ opacity: 0 }}
         aria-hidden="true"
       >
-        📦 Open
+        <Icon name="open" /> Open
       </div>
 
       {/* Sliding foreground row */}
       <div
         ref={rowRef}
-        className={`relative flex items-center gap-3 px-4 py-2.5 bg-gray-800 select-none ${
-          longPressActive
-            ? 'shadow-2xl z-10 ring-2 ring-brand-orange rounded-lg'
-            : ''
+        className={`relative flex items-center gap-3 min-h-[68px] px-4 py-2 bg-gray-800 cursor-pointer select-none [@media(hover:hover)]:hover:bg-[#291a35] ${
+          longPressActive ? 'shadow-2xl z-10 ring-2 ring-inset ring-brand-orange' : ''
         } ${animReturn ? 'swipe-return' : ''}`}
         style={{ touchAction: 'manipulation' }}
         onClick={() => {
@@ -835,31 +844,40 @@ function SwipeableProductRow({ item, unitAbbrById, onConsume, onAdd, onOpen, onI
       >
         <ProductThumbnail
           imageUrl={thumbUrl(item.product?.picture_filename)}
-          name={name}
+          name=""
+          look={look}
         />
-        <div className="flex-1 min-w-0">
-          <p className="font-medium text-gray-100 truncate">{name}</p>
-          <p className="text-sm text-gray-400">
-            {stockText(item.amount, item.amount_opened, item.product, unitAbbrById)}
-          </p>
-        </div>
+        {/* A real button for keyboards; its click bubbles to the row. */}
+        <button className="flex-1 min-w-0 text-left">
+          <span className="text-base leading-tight font-medium text-white line-clamp-3 break-words">{name}</span>
+          {opened > 0 && <span className="block text-sm text-gray-400">{opened} opened</span>}
+        </button>
+        <span className="heading text-[22px] whitespace-nowrap">
+          <Count value={qty} />
+          <span className="sr-only"> in stock</span>
+        </span>
+        {/* −/+ over the count, only for a pointer that hovers or a keyboard */}
+        <span
+          data-step
+          className="hidden [@media(hover:hover)]:flex absolute right-1.5 items-center rounded-xl bg-gray-700 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity"
+        >
+          <button className={stepClass} onClick={(e) => step(e, cbRef.current.onConsume)} aria-label={`Consume one ${name}`}>
+            <Icon name="minus" size={20} />
+          </button>
+          <span className="heading text-[22px] px-1 whitespace-nowrap" aria-hidden="true">
+            <Count value={qty} />
+          </span>
+          <button className={stepClass} onClick={(e) => step(e, cbRef.current.onAdd)} aria-label={`Add one ${name}`}>
+            <Icon name="plus" size={20} />
+          </button>
+        </span>
 
         {longPressActive && (
-          <>
-            <div className="absolute inset-0 flex items-center justify-between pointer-events-none px-1">
-              <span className="text-[10px] font-bold text-red-300 bg-gray-900/80 px-1.5 py-0.5 rounded-full">
-                ← −1
-              </span>
-              <span className="text-[10px] font-bold text-emerald-300 bg-gray-900/80 px-1.5 py-0.5 rounded-full">
-                +1 →
-              </span>
-            </div>
-            <div className="absolute left-1/2 -translate-x-1/2 bottom-1 pointer-events-none">
-              <span className="text-[10px] font-bold text-amber-300 bg-gray-900/80 px-1.5 py-0.5 rounded-full">
-                ↓ Open
-              </span>
-            </div>
-          </>
+          <div className="absolute inset-0 flex items-center justify-between pointer-events-none px-2 text-[13px] font-bold text-white" aria-hidden="true">
+            <span className="bg-group-clay px-2 py-0.5 rounded-full">−1</span>
+            <span className="self-end mb-1 bg-group-teal px-2 py-0.5 rounded-full">Down to open</span>
+            <span className="bg-group-sky px-2 py-0.5 rounded-full">+1</span>
+          </div>
         )}
       </div>
     </li>
@@ -879,63 +897,48 @@ function ProductGroup({ group, items, unitAbbrById, onConsume, onAdd, onOpen, on
     }
   }, [forceOpen, forceKey]);
 
-  const displayQty = groupCount(items);
+  const look = groupLook(group.name);
 
   return (
-    <div className="bg-gray-800 rounded-xl shadow-sm overflow-hidden">
-      {/* Header */}
-      <button
-        onClick={() => setOpen((o) => !o)}
-        className="w-full flex items-center justify-between px-4 py-3 bg-emerald-900/40 hover:bg-emerald-900/60 transition-colors text-left"
-        aria-expanded={open}
+    <section className="bg-gray-800">
+      {/* Sticks under the location tabs on phones, where the list is one column */}
+      <div
+        className="sticky top-[60px] md:static z-[5] h-12 flex items-center text-white"
+        style={{ backgroundColor: look.color }}
       >
-        <div className="flex items-center gap-2 min-w-0">
-          {onToggleFavorite && (
-            <span
-              role="button"
-              tabIndex={0}
-              onClick={(e) => {
-                e.stopPropagation();
-                onToggleFavorite();
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  onToggleFavorite();
-                }
-              }}
-              className={`flex-shrink-0 select-none cursor-pointer text-lg leading-none px-1 -mx-1 transition-colors ${
-                isFavorite
-                  ? 'text-amber-400 hover:text-amber-300'
-                  : 'text-emerald-700 hover:text-amber-400'
-              }`}
-              aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-              aria-pressed={isFavorite ? 'true' : 'false'}
-              title={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-            >
-              {isFavorite ? '★' : '☆'}
-            </span>
-          )}
-          <span className="font-semibold text-emerald-400 truncate">
-            {group.name}
-          </span>
-          <span className="flex-shrink-0 bg-emerald-900/60 text-emerald-300 text-xs font-medium px-2 py-0.5 rounded-full">
-            {displayQty}
-          </span>
-        </div>
-        <span className="flex-shrink-0 text-emerald-500 ml-2" aria-hidden="true">
-          {open ? '▲' : '▼'}
-        </span>
-      </button>
+        <button
+          onClick={() => setOpen((o) => !o)}
+          className="relative flex-1 min-w-0 h-full flex items-center gap-3 pl-4 pr-2 text-left overflow-hidden focus-visible:outline-offset-[-3px] focus-visible:outline-white"
+          aria-expanded={open}
+        >
+          <span className="heading text-[19px] truncate flex-1">{group.name}</span>
+          <Pack
+            name={look.pack}
+            height={74}
+            className={`${SHORT_PACKS.has(look.pack) ? '-mt-[30px]' : '-mb-[26px]'} transition-transform duration-200 ${open ? 'rotate-[14deg]' : 'translate-y-3 rotate-0'}`}
+          />
+          <span className="min-w-6 text-right text-[15px] font-bold">{groupCount(items)}</span>
+        </button>
+        {onToggleFavorite && (
+          <button
+            onClick={onToggleFavorite}
+            className="w-11 h-full flex items-center justify-center mr-1 focus-visible:outline-offset-[-3px] focus-visible:outline-white"
+            aria-label={`Favourite ${group.name}`}
+            aria-pressed={!!isFavorite}
+            title={isFavorite ? 'Remove from favourites' : 'Keep at the top'}
+          >
+            <Icon name="star" size={21} filled={isFavorite} className={isFavorite ? '' : 'opacity-60'} />
+          </button>
+        )}
+      </div>
 
-      {/* Body */}
       {open && (
         <ul>
           {items.map((item) => (
             <SwipeableProductRow
               key={item.product_id}
               item={item}
+              look={look}
               unitAbbrById={unitAbbrById}
               onConsume={onConsume}
               onAdd={onAdd}
@@ -945,7 +948,7 @@ function ProductGroup({ group, items, unitAbbrById, onConsume, onAdd, onOpen, on
           ))}
         </ul>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -999,6 +1002,16 @@ const SCAN_INACTIVITY_MS = 5 * 60 * 1000;
 // Consume hand-scanner mode auto-finishes faster — each scan commits
 // immediately, so there's nothing to lose by closing sooner.
 const CONSUME_SCAN_INACTIVITY_MS = 60 * 1000;
+
+// A pack being read: the one drawing that moves by itself, while waiting.
+function ScanArt() {
+  return (
+    <span className="relative">
+      <Pack name="box" height={120} />
+      <span className="scan-line absolute -left-4 -right-4 top-[72px] h-[3px] rounded bg-brand-orange" />
+    </span>
+  );
+}
 
 function BarcodeScanner({
   onScan,
@@ -1125,24 +1138,23 @@ function BarcodeScanner({
     // Capture is owned by the single App-level HardwareScanInput, which routes
     // through the central control-code router — this overlay is display-only.
     return (
-      <div className="fixed inset-0 z-50 flex flex-col bg-black/90">
-        <div className="flex flex-col h-full w-full max-w-md mx-auto px-4 pt-4">
-          <p className="text-center text-lg font-semibold text-white">
-            {title}{listScanCount > 0 ? ` (${listScanCount} scanned)` : ''}
-          </p>
-          <p className="text-center text-xs text-gray-400 mt-1 mb-1">
-            {waitingHint ?? '📟 Hardware scanner — pull the trigger to scan'}
+      <div className="fixed inset-0 z-50 flex flex-col bg-gray-900 overlay-enter" style={{ paddingTop: 'env(safe-area-inset-top)' }}>
+        <div className="flex flex-col h-full w-full max-w-md mx-auto px-4 pt-5">
+          <h2 className="heading text-[26px]">{title}</h2>
+          <p className="text-gray-400 mt-1 mb-1">
+            {waitingHint ?? 'Pull the trigger on the scanner to scan'}
           </p>
           {discoverQueueLength > 0 && (
-            <p className="text-center text-sm text-amber-400 mb-1">
-              🔍 {discoverQueueLength} queued for lookup
+            <p className="text-sm text-warn mb-1">
+              Looking up {discoverQueueLength} new {discoverQueueLength === 1 ? 'product' : 'products'}
             </p>
           )}
           <div className="flex-1 overflow-y-auto mt-2">
             {recents.length === 0 ? (
-              <p className="text-gray-400 text-sm text-center py-12">
-                {waitingHint ?? 'Nothing scanned yet.'}
-              </p>
+              <div className="h-full flex flex-col items-center justify-center gap-4 text-gray-400">
+                <ScanArt />
+                <p>Nothing scanned yet.</p>
+              </div>
             ) : (
               <ul className="space-y-1">
                 {recents.map((r) => (
@@ -1160,20 +1172,12 @@ function BarcodeScanner({
           </div>
           <div
             className="py-3 flex flex-col gap-2"
-            style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+            style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 16px)' }}
           >
-            <button
-              onClick={() => onCloseRef.current({ scanned: 0 })}
-              className="w-full py-2 px-5 bg-gray-700 hover:bg-gray-600 text-white rounded-lg text-base font-semibold transition-colors"
-            >
-              Cancel
-            </button>
-            <button
-              onClick={() => onCloseRef.current({ scanned: listScanCount })}
-              className="w-full py-3 bg-brand-cobalt hover:bg-brand-cobalt-400 text-white rounded-lg text-lg font-semibold transition-colors"
-            >
+            <button onClick={() => onCloseRef.current({ scanned: listScanCount })} className="btn-primary">
               Finish{listScanCount > 0 ? ` (${listScanCount} scanned)` : ''}
             </button>
+            <button onClick={() => onCloseRef.current({ scanned: 0 })} className="btn-text">Cancel</button>
           </div>
         </div>
       </div>
@@ -1181,23 +1185,28 @@ function BarcodeScanner({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/90">
-      <div className="w-full max-w-sm px-4">
-        <p className="text-center text-lg font-semibold mb-4 text-white">
-          {continuous ? `${title} (${scanCount} scanned)` : title}
-        </p>
+    <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-gray-900 overflow-y-auto overlay-enter">
+      <div className="w-full max-w-sm px-4 py-4">
+        <div className="flex items-baseline justify-between gap-3 mb-4">
+          <h2 className="heading text-2xl">{title}</h2>
+          {continuous && (
+            <p className="text-gray-400 whitespace-nowrap">
+              <span className="heading text-xl text-white"><Count value={scanCount} /></span> scanned
+            </p>
+          )}
+        </div>
         {continuous && discoverQueueLength > 0 && (
-          <p className="text-center text-sm text-amber-400 mb-2">
-            🔍 {discoverQueueLength} queued for lookup
+          <p className="text-sm text-warn mb-2">
+            Looking up {discoverQueueLength} new {discoverQueueLength === 1 ? 'product' : 'products'}
           </p>
         )}
-        <div id="barcode-reader" className="w-full rounded-lg overflow-hidden" />
+        <div id="barcode-reader" className="w-full rounded-3xl overflow-hidden bg-gray-800" />
 
         {continuous && visibleRecents.length > 0 && (
           <button
             type="button"
             onClick={() => onShowAllRecents?.()}
-            className="w-full mt-3 px-3 py-2 bg-gray-800/80 hover:bg-gray-700 rounded-xl flex items-center gap-2 text-left transition-colors"
+            className="w-full mt-3 px-3 py-2 bg-gray-800 hover:bg-gray-700 rounded-2xl flex items-center gap-3 text-left transition-colors"
             aria-label="Show all scanned products this session"
           >
             <div className="flex -space-x-2 flex-shrink-0">
@@ -1206,36 +1215,36 @@ function BarcodeScanner({
               ))}
             </div>
             <div className="flex-1 min-w-0">
-              <p className="text-white text-sm font-semibold truncate">
+              <p className="text-base font-semibold truncate">
                 {visibleRecents[0].name}
                 {visibleRecents[0].count > 1 ? ` × ${visibleRecents[0].count}` : ''}
               </p>
-              <p className="text-gray-400 text-xs truncate">
-                {recents.length > 1
-                  ? `+${recents.length - 1} more — tap to view all`
-                  : 'tap to view all'}
+              <p className="text-gray-400 text-sm truncate">
+                {recents.length > 1 ? `And ${recents.length - 1} more, show all` : 'Show all'}
               </p>
             </div>
-            <span className="text-gray-400 text-lg" aria-hidden="true">›</span>
+            <Icon name="next" size={20} className="text-gray-400" />
           </button>
         )}
 
         {cameraError && (
           <>
-            <p className="text-red-400 text-sm text-center mt-3">{cameraError}</p>
+            <p className="text-danger mt-3">{cameraError}</p>
             <form onSubmit={handleManualSubmit} className="mt-4 flex gap-2">
               <input
                 type="text"
                 value={manualBarcode}
                 onChange={(e) => setManualBarcode(e.target.value)}
                 placeholder="Enter barcode number"
-                className="flex-1 px-3 py-2 bg-gray-800 border border-gray-600 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:border-brand-cobalt"
+                aria-label="Barcode number"
+                inputMode="numeric"
+                className="field bg-gray-800 flex-1 min-w-0"
                 autoFocus
               />
               <button
                 type="submit"
                 disabled={!manualBarcode.trim()}
-                className="px-4 py-2 bg-brand-cobalt hover:bg-brand-cobalt-400 disabled:bg-gray-600 disabled:cursor-not-allowed text-white rounded-lg font-semibold transition-colors"
+                className="btn-primary"
               >
                 Submit
               </button>
@@ -1245,23 +1254,15 @@ function BarcodeScanner({
 
         {continuous ? (
           <div className="mt-4 flex flex-col gap-2">
-            <button
-              onClick={() => onCloseRef.current({ scanned: 0 })}
-              className="w-full py-2 px-5 bg-gray-700 hover:bg-gray-600 text-white rounded-lg text-base font-semibold transition-colors"
-            >
-              Cancel
-            </button>
-            <button
-              onClick={() => onCloseRef.current({ scanned: scanCount })}
-              className="w-full py-3 bg-brand-cobalt hover:bg-brand-cobalt-400 text-white rounded-lg text-lg font-semibold transition-colors"
-            >
+            <button onClick={() => onCloseRef.current({ scanned: scanCount })} className="btn-primary">
               Finish{scanCount > 0 ? ` (${scanCount} scanned)` : ''}
             </button>
+            <button onClick={() => onCloseRef.current({ scanned: 0 })} className="btn-text">Cancel</button>
           </div>
         ) : (
           <button
             onClick={() => onCloseRef.current({ scanned: 0 })}
-            className="mt-4 w-full py-3 bg-gray-700 hover:bg-gray-600 text-white rounded-lg text-lg font-semibold transition-colors"
+            className="btn-quiet mt-4 w-full"
           >
             Cancel
           </button>
@@ -1271,28 +1272,9 @@ function BarcodeScanner({
   );
 }
 
-// Small thumbnail used in the recents strip — picture if available, else emoji.
+// Small thumbnail used in the recents strip.
 function RecentChipThumb({ recent }) {
-  const [failed, setFailed] = useState(false);
-  const url = recent.picture && !failed ? thumbUrl(recent.picture) : null;
-  if (url) {
-    return (
-      <img
-        src={url}
-        alt=""
-        className="w-8 h-8 rounded-lg object-cover ring-2 ring-gray-900"
-        onError={() => setFailed(true)}
-      />
-    );
-  }
-  return (
-    <div
-      className="w-8 h-8 rounded-lg bg-gray-700 flex items-center justify-center text-base ring-2 ring-gray-900"
-      aria-hidden="true"
-    >
-      🥫
-    </div>
-  );
+  return <ProductThumbnail imageUrl={thumbUrl(recent.picture)} name="" size="w-10 h-10 rounded-lg ring-2 ring-gray-800" />;
 }
 
 // ---------------------------------------------------------------------------
@@ -1300,105 +1282,50 @@ function RecentChipThumb({ recent }) {
 // Lets the user pick which scan flow to enter.
 // ---------------------------------------------------------------------------
 function ScanPicker({ onPick, onClose, hardwareScannerEnabled, onToggleHardwareScanner }) {
+  const options = [
+    { id: 'shopping', icon: 'cart', color: 'bg-group-clay', label: 'Scan shopping', description: 'Put what you bought into stock' },
+    { id: 'consume', icon: 'minus', color: 'bg-group-rose', label: 'Consume', description: 'Take one out per scan' },
+    { id: 'inventory', icon: 'clipboard', color: 'bg-group-teal', label: 'Inventory', description: 'Count what is on the shelf' },
+    { id: 'shopping-list', icon: 'plus', color: 'bg-group-sky', label: 'Add to shopping list', description: 'One scan, one product' },
+    { id: 'receipt', icon: 'receipt', color: 'bg-white', label: 'Scan receipt', description: 'One photo adds every line to stock' },
+  ];
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm overlay-enter"
-      onClick={onClose}
-    >
-      <div
-        className="bg-gray-800 rounded-t-2xl sm:rounded-2xl shadow-2xl w-full sm:max-w-sm mx-0 sm:mx-4 overflow-hidden overlay-card-enter"
-        onClick={(e) => e.stopPropagation()}
-        style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
-      >
-        <div className="px-5 pt-4 pb-2 flex items-center justify-between">
-          <h2 className="text-white text-lg font-bold">Scan</h2>
-          <button
-            onClick={onClose}
-            className="w-8 h-8 rounded-full bg-gray-700 hover:bg-gray-600 text-gray-200 text-base flex items-center justify-center transition-colors"
-            aria-label="Close"
-          >
-            ✕
-          </button>
-        </div>
-        <div className="p-3 flex flex-col gap-2">
-          <ScanPickerButton
-            emoji="🛒"
-            label="Scan shopping"
-            description="Continuous — add scanned products to stock"
-            onClick={() => onPick('shopping')}
-          />
-          <ScanPickerButton
-            emoji="📋"
-            label="Inventory"
-            description="Continuous — count what's actually on the shelf"
-            onClick={() => onPick('inventory')}
-          />
-          <ScanPickerButton
-            emoji="➕"
-            label="Add to shopping list"
-            description="Single scan — sends one product to the shopping list"
-            onClick={() => onPick('shopping-list')}
-          />
-          <ScanPickerButton
-            emoji="➖"
-            label="Consume"
-            description="Continuous — scan to remove one from stock"
-            onClick={() => onPick('consume')}
-          />
-          <ScanPickerButton
-            emoji="🧾"
-            label="Scan receipt"
-            description="One photo — AI parses lines and bulk-adds to stock"
-            onClick={() => onPick('receipt')}
-          />
-          <button
-            type="button"
-            onClick={() => onToggleHardwareScanner(!hardwareScannerEnabled)}
-            className="w-full px-4 py-3 mt-1 bg-gray-700 hover:bg-gray-600 rounded-xl flex items-center gap-3 text-left transition-colors"
-            role="switch"
-            aria-checked={hardwareScannerEnabled}
-          >
-            <div className="w-12 h-12 rounded-xl bg-gray-800 flex items-center justify-center text-2xl flex-shrink-0">
-              📟
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-white text-base font-semibold leading-tight">Hardware scanner</p>
-              <p className="text-gray-400 text-xs mt-0.5">
-                {hardwareScannerEnabled
-                  ? 'On — camera off, scans go straight to the list'
-                  : 'Off — use the phone camera'}
-              </p>
-            </div>
-            <span
-              className={`w-11 h-6 rounded-full flex items-center px-0.5 flex-shrink-0 transition-colors ${
-                hardwareScannerEnabled ? 'bg-brand-cobalt justify-end' : 'bg-gray-600 justify-start'
-              }`}
-              aria-hidden="true"
+    <Sheet title="Scan" onClose={onClose}>
+      <ul>
+        {options.map((o) => (
+          <li key={o.id}>
+            <button
+              onClick={() => onPick(o.id)}
+              className="w-full min-h-[66px] -mx-2 px-2 rounded-2xl flex items-center gap-3.5 text-left transition-colors hover:bg-gray-700 active:bg-gray-700"
             >
-              <span className="w-5 h-5 rounded-full bg-white" />
-            </span>
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function ScanPickerButton({ emoji, label, description, onClick }) {
-  return (
-    <button
-      onClick={onClick}
-      className="w-full px-4 py-3 bg-gray-700 hover:bg-gray-600 active:bg-gray-600/80 rounded-xl flex items-center gap-3 text-left transition-colors"
-    >
-      <div className="w-12 h-12 rounded-xl bg-gray-800 flex items-center justify-center text-2xl flex-shrink-0">
-        {emoji}
-      </div>
-      <div className="flex-1 min-w-0">
-        <p className="text-white text-base font-semibold leading-tight">{label}</p>
-        <p className="text-gray-400 text-xs mt-0.5">{description}</p>
-      </div>
-      <span className="text-gray-400 text-xl" aria-hidden="true">›</span>
-    </button>
+              <span className={`w-[50px] h-[50px] rounded-xl ${o.color} ${o.color === 'bg-white' ? 'text-gray-900' : 'text-white'} flex items-center justify-center flex-shrink-0`}>
+                <Icon name={o.icon} size={26} />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-[17px] font-bold leading-tight">{o.label}</span>
+                <span className="block text-sm text-gray-400">{o.description}</span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <button
+        type="button"
+        onClick={() => onToggleHardwareScanner(!hardwareScannerEnabled)}
+        className="w-full min-h-[64px] mt-2 pt-3 border-t border-gray-700 flex items-center gap-3.5 text-left"
+        role="switch"
+        aria-checked={hardwareScannerEnabled}
+      >
+        <span className="w-[50px] flex justify-center text-gray-400 flex-shrink-0"><Icon name="scanner" size={26} /></span>
+        <span className="flex-1 min-w-0">
+          <span className="block text-base font-semibold leading-tight">Hardware scanner</span>
+          <span className="block text-sm text-gray-400">
+            {hardwareScannerEnabled ? 'On, scans go straight to the list' : 'Off, using the camera'}
+          </span>
+        </span>
+        <Switch on={hardwareScannerEnabled} />
+      </button>
+    </Sheet>
   );
 }
 
@@ -1410,50 +1337,22 @@ function ScanPickerButton({ emoji, label, description, onClick }) {
 // ---------------------------------------------------------------------------
 function SessionRecentsSheet({ recents, title = 'Scanned this session', onClose, onAdjust }) {
   return (
-    <div
-      className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm overlay-enter"
-      onClick={onClose}
-    >
-      <div
-        className="bg-gray-800 rounded-t-2xl sm:rounded-2xl shadow-2xl w-full sm:max-w-sm mx-0 sm:mx-4 overflow-hidden overlay-card-enter flex flex-col"
-        onClick={(e) => e.stopPropagation()}
-        style={{ paddingBottom: 'env(safe-area-inset-bottom)', maxHeight: '70vh' }}
-      >
-        <div className="px-5 pt-4 pb-2 flex items-center justify-between">
-          <h2 className="text-white text-lg font-bold">{title}</h2>
-          <button
-            onClick={onClose}
-            className="w-8 h-8 rounded-full bg-gray-700 hover:bg-gray-600 text-gray-200 text-base flex items-center justify-center transition-colors"
-            aria-label="Close"
-          >
-            ✕
-          </button>
-        </div>
-        {onAdjust && recents.length > 0 && (
-          <p className="px-5 pb-2 text-gray-400 text-xs">
-            Swipe right to add 1, left to remove 1.
-          </p>
-        )}
-        <div className="px-3 pb-3 overflow-y-auto">
-          {recents.length === 0 ? (
-            <p className="text-gray-400 text-sm text-center py-8">
-              Nothing scanned yet.
-            </p>
-          ) : (
-            <ul className="space-y-1">
-              {recents.map((r) => (
-                <li key={r.id}>
-                  <SwipeableRecentRow
-                    recent={r}
-                    onAdjust={onAdjust ? (delta) => onAdjust(r, delta) : null}
-                  />
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </div>
-    </div>
+    <Sheet title={title} onClose={onClose}>
+      {onAdjust && recents.length > 0 && (
+        <p className="pb-3 text-gray-400 text-sm">Swipe right to add 1, left to remove 1.</p>
+      )}
+      {recents.length === 0 ? (
+        <p className="text-gray-400 text-center py-8">Nothing scanned yet.</p>
+      ) : (
+        <ul className="space-y-1.5">
+          {recents.map((r) => (
+            <li key={r.id}>
+              <SwipeableRecentRow recent={r} onAdjust={onAdjust ? (delta) => onAdjust(r, delta) : null} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </Sheet>
   );
 }
 
@@ -1530,25 +1429,20 @@ function SwipeableRecentRow({ recent, onAdjust }) {
 
   return (
     <div className="relative overflow-hidden rounded-xl select-none">
-      {/* Add background (revealed on swipe right) */}
+      {/* Revealed by swiping right (add) and left (remove) */}
       <div
-        className={`absolute inset-0 flex items-center justify-start pl-5 transition-colors ${
-          isPastTrigger && showAdd ? 'bg-emerald-600' : 'bg-emerald-700/60'
-        }`}
+        className={`absolute inset-0 flex items-center pl-5 heading text-white bg-group-sky ${isPastTrigger ? '' : 'saturate-50'}`}
         style={{ opacity: showAdd ? intensity : 0 }}
         aria-hidden="true"
       >
-        <span className="text-white text-base font-bold">＋ add 1</span>
+        +1
       </div>
-      {/* Remove background (revealed on swipe left) */}
       <div
-        className={`absolute inset-0 flex items-center justify-end pr-5 transition-colors ${
-          isPastTrigger && showRemove ? 'bg-red-600' : 'bg-red-700/60'
-        }`}
+        className={`absolute inset-0 flex items-center justify-end pr-5 heading text-white bg-group-clay ${isPastTrigger ? '' : 'saturate-50'}`}
         style={{ opacity: showRemove ? intensity : 0 }}
         aria-hidden="true"
       >
-        <span className="text-white text-base font-bold">remove 1 −</span>
+        −1
       </div>
       {/* Foreground row */}
       <div
@@ -1556,7 +1450,7 @@ function SwipeableRecentRow({ recent, onAdjust }) {
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerCancel={handlePointerCancel}
-        className={`relative px-3 py-2 bg-gray-700/95 rounded-xl flex items-center gap-3 ${onAdjust ? 'cursor-grab active:cursor-grabbing' : ''}`}
+        className={`relative px-3 py-2 min-h-[60px] bg-gray-700 rounded-xl flex items-center gap-3 ${onAdjust ? 'cursor-grab active:cursor-grabbing' : ''}`}
         style={{
           transform: `translateX(${dx}px)`,
           transition: animating ? 'transform 180ms ease-out' : 'none',
@@ -1564,12 +1458,12 @@ function SwipeableRecentRow({ recent, onAdjust }) {
         }}
       >
         <RecentChipThumb recent={recent} />
-        <p className="text-white text-sm font-medium flex-1 truncate">
+        <p className="text-white text-base font-medium flex-1 truncate">
           {recent.name}
         </p>
         {recent.count > 1 && (
-          <span className="text-gray-300 text-sm font-semibold">
-            × {recent.count}
+          <span className="heading text-lg text-white">
+            × <Count value={recent.count} />
           </span>
         )}
       </div>
@@ -1580,42 +1474,46 @@ function SwipeableRecentRow({ recent, onAdjust }) {
 // ---------------------------------------------------------------------------
 // Toast notifications
 // ---------------------------------------------------------------------------
-function Toasts({ toasts }) {
+// Above the navigation, clear of the product view's close button; at the top
+// while a full-screen flow keeps its Finish button at the bottom.
+function Toasts({ toasts, atTop }) {
   return (
-    <div className="fixed top-4 left-4 right-4 z-50 flex flex-col gap-2 pointer-events-none items-end">
-      {toasts.map((t) => (
-        <div
-          key={t.id}
-          className={`relative rounded-lg shadow-lg text-white text-sm max-w-xs pointer-events-auto overflow-hidden ${
-            t.type === 'error'
-              ? 'bg-red-600'
-              : t.type === 'undo'
-                ? 'bg-gray-700'
-                : t.type === 'info'
-                  ? 'bg-blue-600'
-                  : 'bg-emerald-600'
-          }`}
-          role="alert"
-        >
-          <div className="px-4 py-3 flex items-center gap-3">
-            <span className="flex-1">{t.message}</span>
-            {t.onUndo && (
-              <button
-                onClick={t.onUndo}
-                className="font-semibold text-brand-orange hover:text-brand-orange-400 underline flex-shrink-0"
+    <div
+      className="toast-stack fixed left-3 right-3 z-[70] flex flex-col gap-2 pointer-events-none items-center md:left-[212px] md:right-auto md:w-[384px]"
+      style={atTop
+        ? { top: 'calc(env(safe-area-inset-top) + 12px)' }
+        : { bottom: 'calc(var(--nav-h) + env(safe-area-inset-bottom) + 12px)' }}
+    >
+      {/* The newest few: a run of quick taps must not bury the list */}
+      {toasts.slice(-3).map((t) => {
+        const error = t.type === 'error';
+        return (
+          <div
+            key={t.id}
+            className={`relative rounded-2xl shadow-xl w-full max-w-sm pointer-events-auto overflow-hidden sheet-enter ${
+              error ? 'bg-[#a81728] text-white' : 'bg-white text-gray-900'
+            }`}
+            role={error ? 'alert' : 'status'}
+          >
+            <div className="pl-4 pr-2 min-h-[52px] py-1 flex items-center gap-3">
+              <span
+                className={`flex-1 min-w-0 text-[15px] font-semibold ${t.onUndo ? 'truncate' : 'break-words'}`}
+                title={t.message}
               >
-                Undo
-              </button>
+                {t.message}
+              </span>
+              {t.onUndo && (
+                <button onClick={t.onUndo} className="min-h-11 px-3 rounded-xl bg-gray-900 text-white font-bold flex-shrink-0">
+                  Undo
+                </button>
+              )}
+            </div>
+            {t.type === 'undo' && (
+              <div className="toast-timer h-1 bg-brand-orange" style={{ animation: 'toast-shrink 5s linear forwards' }} />
             )}
           </div>
-          {t.type === 'undo' && (
-            <div
-              className="h-1 bg-brand-orange"
-              style={{ animation: 'toast-shrink 5s linear forwards' }}
-            />
-          )}
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -1633,65 +1531,32 @@ function Toasts({ toasts }) {
 // only stores relevant to this list appear. z-[60]: sits above the z-40
 // shopping list overlay.
 function PrintStorePicker({ stores, lastStoreId, onPick, onClose }) {
-  return (
-    <div
-      className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm overlay-enter"
-      onClick={onClose}
+  const option = (key, selected, store, title, detail) => (
+    <button
+      key={key}
+      type="button"
+      onClick={() => onPick(store)}
+      className={`w-full min-h-[64px] px-4 py-2 rounded-2xl flex items-center gap-3.5 text-left bg-gray-700 transition-colors hover:bg-gray-600 ${
+        selected ? 'ring-2 ring-inset ring-brand-orange' : ''
+      }`}
     >
-      <div
-        className="bg-gray-800 rounded-t-2xl sm:rounded-2xl shadow-2xl w-full sm:max-w-sm mx-0 sm:mx-4 overflow-hidden overlay-card-enter"
-        onClick={(e) => e.stopPropagation()}
-        style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
-      >
-        <div className="px-5 pt-4 pb-2 flex items-center justify-between">
-          <h2 className="text-white text-lg font-bold">Which store?</h2>
-          <button
-            onClick={onClose}
-            className="w-8 h-8 rounded-full bg-gray-700 hover:bg-gray-600 text-gray-200 text-base flex items-center justify-center transition-colors"
-            aria-label="Close"
-          >
-            ✕
-          </button>
-        </div>
-        <div className="p-3 flex flex-col gap-2 max-h-[60vh] overflow-y-auto">
-          <button
-            type="button"
-            onClick={() => onPick(null)}
-            className={`w-full px-4 py-3 rounded-xl flex items-center gap-3 text-left transition-colors ${
-              !lastStoreId ? 'bg-gray-700 ring-1 ring-brand-cobalt' : 'bg-gray-700 hover:bg-gray-600'
-            }`}
-          >
-            <div className="w-12 h-12 rounded-xl bg-gray-800 flex items-center justify-center text-2xl flex-shrink-0">
-              🛒
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-white text-base font-semibold leading-tight">Whole list</p>
-              <p className="text-gray-400 text-xs mt-0.5">Print everything, unfiltered</p>
-            </div>
-          </button>
-          {stores.map((s) => (
-            <button
-              key={s.store_id}
-              type="button"
-              onClick={() => onPick(s)}
-              className={`w-full px-4 py-3 rounded-xl flex items-center gap-3 text-left transition-colors ${
-                s.store_id === lastStoreId ? 'bg-gray-700 ring-1 ring-brand-cobalt' : 'bg-gray-700 hover:bg-gray-600'
-              }`}
-            >
-              <div className="w-12 h-12 rounded-xl bg-gray-800 flex items-center justify-center text-2xl flex-shrink-0">
-                🏪
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-white text-base font-semibold leading-tight truncate">{s.name}</p>
-                <p className="text-gray-400 text-xs mt-0.5">
-                  {s.carried} ✓{s.unknown > 0 ? ` · ${s.unknown} ?` : ''}
-                </p>
-              </div>
-            </button>
-          ))}
-        </div>
+      <Icon name={store ? 'store' : 'receipt'} size={26} />
+      <span className="min-w-0">
+        <span className="block text-base font-bold leading-tight truncate">{title}</span>
+        <span className="block text-sm text-gray-300">{detail}</span>
+      </span>
+    </button>
+  );
+  return (
+    <Sheet title="Print for which store?" onClose={onClose}>
+      <div className="flex flex-col gap-2">
+        {option('all', !lastStoreId, null, 'Whole list', 'Print everything, unfiltered')}
+        {stores.map((s) => option(
+          s.store_id, s.store_id === lastStoreId, s, s.name,
+          `Carries ${s.carried}${s.unknown > 0 ? `, no data on ${s.unknown}` : ''}`,
+        ))}
       </div>
-    </div>
+    </Sheet>
   );
 }
 
@@ -1706,7 +1571,7 @@ function ShoppingListOverlay({
   stockByProduct,
   bundles,
   onBundlePush,
-  onClose,
+  docked,
   onToggleDone,
   onStep,
   onDeleteItem,
@@ -1723,15 +1588,6 @@ function ShoppingListOverlay({
   onDismissCadence,
   onToast,
 }) {
-  // Match the 350ms-interactive guard used by ProductDetailOverlay so the
-  // backdrop click doesn't fire a phantom synthetic tap right after mount.
-  const [interactive, setInteractive] = useState(false);
-  useEffect(() => {
-    setInteractive(false);
-    const id = setTimeout(() => setInteractive(true), 350);
-    return () => clearTimeout(id);
-  }, []);
-
   // Proposal selection: per-row checkboxes are checked by default. We track
   // deselected product_ids so newly-arrived proposal rows are auto-selected
   // without needing to seed state on every change.
@@ -1829,7 +1685,7 @@ function ShoppingListOverlay({
 
   const bundleNameById = useMemo(() => {
     const m = new Map();
-    for (const b of bundles || []) m.set(b.id, `${b.emoji || '🧺'} ${b.name}`);
+    for (const b of bundles || []) m.set(b.id, [b.emoji, b.name].filter(Boolean).join(' '));
     return m;
   }, [bundles]);
 
@@ -1908,29 +1764,10 @@ function ShoppingListOverlay({
     return out;
   }, [list, productById, groupById]);
 
-  // Stores that carry EVERY remaining item ("full trip at one store").
-  // Counted items: not done, not notes, product has availability data.
-  // Intersection of their available-store sets; empty → no green anywhere.
-  const fullCoverageStores = useMemo(() => {
-    let coverage = null; // null until the first counted item
-    for (const item of list || []) {
-      if (item.done) continue;
-      const product = shownProduct(item, productById);
-      if (!product || product.name === NOTE_SENTINEL_NAME) continue;
-      const stores = product.stores || [];
-      if (stores.length === 0) continue;
-      const availableHere = new Set(
-        stores.filter((s) => s.available).map((s) => s.store_id)
-      );
-      if (coverage === null) {
-        coverage = availableHere;
-      } else {
-        coverage = new Set([...coverage].filter((id) => availableHere.has(id)));
-      }
-      if (coverage.size === 0) break; // intersection can only shrink
-    }
-    return coverage ?? new Set();
-  }, [list, productById]);
+  // What each store carries of the open rows; the best one heads the list.
+  const coverage = useMemo(() => storeCoverage(list, productById), [list, productById]);
+  const bestStore = coverage.stores[0];
+  const [comparing, setComparing] = useState(false);
 
   const doneCount = (list || []).filter((i) => i.done).length;
 
@@ -2028,32 +1865,70 @@ function ShoppingListOverlay({
     handlePrint(store);
   }, [handlePrint]);
 
+  const sectionTitle = (icon, title, note) => (
+    <div className="px-4 pt-6 pb-2">
+      <h2 className="heading text-lg flex items-center gap-2"><Icon name={icon} size={20} className="text-gray-400" /> {title}</h2>
+      {note && <p className="text-sm text-gray-400 mt-0.5">{note}</p>}
+    </div>
+  );
+
+  // Suggestions and Recurring purchases: the same checklist, other reasons.
+  const suggestionList = ({ icon, title, note, rows, deselected, onToggle, onDismiss, onAccept }) => (
+    <section>
+      <div className="flex items-start justify-between pr-2">
+        {sectionTitle(icon, title, note)}
+        <button type="button" onClick={onDismiss} className="btn-text mt-4 text-[15px]">Dismiss</button>
+      </div>
+      <ul className="bg-gray-800 divide-y divide-gray-700/60">
+        {rows.map((r) => (
+          <li key={r.id}>
+            <label className="flex items-center gap-3 px-4 min-h-[60px] py-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={!deselected.has(r.id)}
+                onChange={() => onToggle(r.id)}
+                className="h-5 w-5 flex-shrink-0 accent-brand-orange"
+              />
+              <span className="flex-1 min-w-0">
+                <span className="block text-base font-medium leading-tight break-words">{r.name}</span>
+                <span className="block text-sm text-gray-400">{r.detail}</span>
+              </span>
+              <span className={`heading text-[15px] whitespace-nowrap ${r.urgent ? 'text-danger' : ''}`}>{r.when}</span>
+            </label>
+          </li>
+        ))}
+      </ul>
+      <div className="px-4 pt-3">
+        <button type="button" onClick={onAccept} disabled={rows.every((r) => deselected.has(r.id))} className="btn-quiet w-full">
+          Add selected
+        </button>
+      </div>
+    </section>
+  );
+
   return (
-    <div
-      className="fixed inset-0 z-40 bg-gray-900 flex flex-col overlay-enter"
-      style={{ pointerEvents: interactive ? 'auto' : 'none' }}
-    >
-      {/* ── Header ─────────────────────────────────────────────────────── */}
-      <header className="sticky top-0 z-10 bg-gray-800 text-white px-4 py-3 shadow-md border-b border-gray-700 flex items-center gap-3">
-        <button
-          onClick={onClose}
-          className="px-3 h-9 rounded-full bg-gray-700 hover:bg-gray-600 text-sm font-medium"
-          aria-label="Close shopping list"
+    <div className={`page ${docked ? 'md:left-auto md:w-[384px] bg-gray-950 border-l border-gray-700' : ''}`}>
+      <div className={`flex-1 min-h-0 flex flex-col w-full ${docked ? '' : 'max-w-2xl mx-auto'}`}>
+        <header
+          className="pl-4 pr-2 pb-2 flex items-center gap-1"
+          style={{ paddingTop: 'calc(env(safe-area-inset-top) + 14px)' }}
         >
-          ← Close
-        </button>
-        <h1 className="text-lg font-bold tracking-tight flex-1 truncate">
-          🛒 Shopping list
-        </h1>
-        <button
-          onClick={() => setPrintPickerOpen(true)}
-          disabled={printing || (list || []).length === 0}
-          className="px-3 h-9 rounded-full bg-gray-700 hover:bg-brand-cobalt disabled:opacity-40 disabled:hover:bg-gray-700 text-xs font-semibold"
-          title="Print on receipt paper"
-          aria-label="Print"
-        >
-          {printing ? '…' : '🖨'}
-        </button>
+          <h1 className={`heading flex-1 min-w-0 truncate ${docked ? 'text-2xl' : 'text-[27px]'}`}>Shopping list</h1>
+          {doneCount > 0 && (
+            <button onClick={onClearDone} className="btn-quiet min-h-11 px-3 text-[15px]" title="Remove the ticked rows">
+              Clear {doneCount}<span className="sr-only"> done</span>
+            </button>
+          )}
+          <button
+            onClick={() => setPrintPickerOpen(true)}
+            disabled={printing || (list || []).length === 0}
+            className="icon-btn"
+            aria-label={printing ? 'Printing' : 'Print'}
+            title="Print on receipt paper"
+          >
+            <Icon name="print" className={printing ? 'animate-pulse' : ''} />
+          </button>
+        </header>
         {printPickerOpen && (
           <PrintStorePicker
             stores={printStores}
@@ -2062,371 +1937,240 @@ function ShoppingListOverlay({
             onClose={() => setPrintPickerOpen(false)}
           />
         )}
-        {doneCount > 0 && (
-          <button
-            onClick={onClearDone}
-            className="px-3 h-9 rounded-full bg-gray-700 hover:bg-red-600 text-xs font-semibold"
-            title="Clear done items"
-          >
-            Clear ({doneCount})
-          </button>
-        )}
-      </header>
 
-      {/* ── Quick-add bar ─────────────────────────────────────────────── */}
-      <ShoppingQuickAdd
-        products={products}
-        scraperAvailable={scraperAvailable}
-        onAddByProduct={onAddByProduct}
-        onAddByEan={onAddByEan}
-        onAddNote={onAddNote}
-        onScanCode={onScanCode}
-      />
+        <ShoppingQuickAdd
+          products={products}
+          scraperAvailable={scraperAvailable}
+          onAddByProduct={onAddByProduct}
+          onAddByEan={onAddByEan}
+          onAddNote={onAddNote}
+          onScanCode={onScanCode}
+        />
 
-      {estimatedTotal > 0 && (
-        <div
-          className="px-4 pt-2 text-right text-sm font-semibold text-gray-400"
-          title="Estimated total from the prices stored in Storage"
-        >
-          ~{Math.round(estimatedTotal)}€
-        </div>
-      )}
+        <main className="flex-1 min-h-0 overflow-y-auto pb-8">
+          {(bestStore || estimatedTotal > 0) && (
+            <StoreSummary
+              coverage={coverage}
+              estimatedTotal={estimatedTotal}
+              onCompare={() => setComparing(true)}
+            />
+          )}
 
-      {/* ── List body ─────────────────────────────────────────────────── */}
-      <main
-        className="flex-1 overflow-y-auto px-3 pb-8"
-        style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 1.5rem)' }}
-      >
-        {(list || []).length === 0 ? (
-          <div className="text-center py-16 text-gray-500">
-            <p className="text-5xl mb-3" aria-hidden="true">🧺</p>
-            <p className="text-lg">The shopping list is empty.</p>
-            <p className="text-sm mt-2 text-gray-600">
-              Search for a product above to add it.
-            </p>
-          </div>
-        ) : (
-          aisles.map((aisle) => (
-            <section key={aisle.idx} className="mt-4">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-brand-orange/90 px-1 pb-1 border-b border-gray-700/60 mb-2">
-                {aisle.label}
-              </h2>
-              <ul className="space-y-2">
-                {aisle.items.map(({ item, product, shown }) => (
-                  <ShoppingListRow
-                    key={item.id}
-                    item={item}
-                    product={product}
-                    shown={shown}
-                    stockAmount={product?.kind === 'concept'
-                      ? (product.subtree_amount ?? 0)
-                      : (stockByProduct?.get(item.product_id) ?? 0)}
-                    variants={variantChips(childrenByParent.get(item.product_id) ?? [])}
-                    fullCoverageStores={fullCoverageStores}
-                    bundleName={item.bundle_id != null ? bundleNameById.get(item.bundle_id) : null}
-                    onToggleDone={onToggleDone}
-                    onDeleteItem={onDeleteItem}
-                    onStep={onStep}
-                    onSwapToChild={onSwapToChild}
-                    onTogglePin={onTogglePin}
-                  />
+          {(list || []).length === 0 ? (
+            <div className="flex flex-col items-center text-center pt-14 pb-6 px-6">
+              <span className="flex items-end">
+                <Pack name="carton" height={96} className="-rotate-6" />
+                <Pack name="apple" height={78} />
+                <Pack name="jar" height={92} className="rotate-6" />
+              </span>
+              <p className="heading text-xl mt-5">Nothing to buy</p>
+              <p className="text-gray-400 mt-1">Search above to add a product or a note.</p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {aisles.map((aisle) => {
+                const look = groupLook(aisle.label);
+                return (
+                  <section key={aisle.idx} className="bg-gray-800">
+                    <h2
+                      className="heading sticky top-0 z-[5] text-[15px] leading-[30px] px-4 text-white"
+                      style={{ backgroundColor: look.color }}
+                    >
+                      {aisle.label}
+                    </h2>
+                    <ul className="divide-y divide-gray-700/60">
+                      {aisle.items.map(({ item, product, shown }) => (
+                        <ShoppingListRow
+                          key={item.id}
+                          item={item}
+                          product={product}
+                          shown={shown}
+                          look={look}
+                          stockAmount={product?.kind === 'concept'
+                            ? (product.subtree_amount ?? 0)
+                            : (stockByProduct?.get(item.product_id) ?? 0)}
+                          variants={variantChips(childrenByParent.get(item.product_id) ?? [])}
+                          bestStore={bestStore}
+                          bundleName={item.bundle_id != null ? bundleNameById.get(item.bundle_id) : null}
+                          onToggleDone={onToggleDone}
+                          onDeleteItem={onDeleteItem}
+                          onStep={onStep}
+                          onSwapToChild={onSwapToChild}
+                          onTogglePin={onTogglePin}
+                        />
+                      ))}
+                    </ul>
+                  </section>
+                );
+              })}
+            </div>
+          )}
+
+          {/* Sets — quick-add bundles managed in HA-recipes */}
+          {(bundles || []).length > 0 && (
+            <section>
+              {sectionTitle('clipboard', 'Sets')}
+              <div className="flex gap-2 overflow-x-auto scrollbar-hide px-4 py-1">
+                {bundles.map((b) => (
+                  <button key={b.id} type="button" onClick={() => openBundle(b.id)} className="btn-quiet min-h-11 flex-shrink-0 text-[15px]">
+                    {bundleNameById.get(b.id)}
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {/* Recommendations — recently fully-consumed products not kept in stock */}
+          {(recommendations || []).length > 0 && (
+            <section>
+              {sectionTitle('repeat', 'Recently used up', 'Tap one to add it to the list.')}
+              <ul className="bg-gray-800 divide-y divide-gray-700/60">
+                {recommendations.map((p) => (
+                  <li key={p.id}>
+                    <button
+                      type="button"
+                      onClick={() => onAddByProduct?.(p)}
+                      className="w-full px-4 min-h-[66px] py-2 flex items-center gap-3 text-left transition-colors hover:bg-gray-700 active:bg-gray-700"
+                    >
+                      <ProductThumbnail imageUrl={thumbUrl(p.picture_filename)} name="" look={groupLook(groupById.get(p.product_group_id)?.name)} />
+                      <span className="flex-1 min-w-0 text-base font-medium leading-tight line-clamp-2 break-words">{p.name}</span>
+                      <Icon name="plus" className="text-brand-orange" />
+                    </button>
+                  </li>
                 ))}
               </ul>
             </section>
-          ))
-        )}
+          )}
 
-        {/* Divider — the actual list ends here; everything below is suggestions */}
-        {(list || []).length > 0 &&
-          ((recommendations || []).length > 0 ||
-            (proposal || []).length > 0 ||
-            (cadenceSuggestions || []).length > 0 ||
-            (bundles || []).length > 0) && (
-          <div className="mt-8 flex items-center gap-3" aria-hidden="true">
-            <div className="flex-1 border-t-2 border-gray-600" />
-            <span className="text-[10px] font-bold uppercase tracking-wider text-gray-500">
-              End of list
-            </span>
-            <div className="flex-1 border-t-2 border-gray-600" />
-          </div>
-        )}
+          {/* Predictive proposal based on consumption velocity */}
+          {(proposal || []).length > 0 && suggestionList({
+            icon: 'soon',
+            title: 'Running out soon',
+            note: 'At the current rate of use.',
+            rows: proposal.map((p) => ({
+              id: p.product_id,
+              name: p.product_name,
+              detail: `Uses ${fmtQty(p.weekly_rate)} a week, ${fmtQty(p.current_qty)} in stock, buy ${fmtQty(p.suggested_amount)}`,
+              when: `in ${Math.max(0, Math.round(p.days_to_zero))} d`,
+              urgent: p.days_to_zero <= 2,
+            })),
+            deselected: deselectedProposalIds,
+            onToggle: toggleProposalSelection,
+            onDismiss: onDismissProposal,
+            onAccept: acceptSelectedProposal,
+          })}
 
-        {/* Sets — quick-add bundles managed in HA-recipes */}
-        {(bundles || []).length > 0 && (
-          <section className="mt-6">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-brand-orange/90 px-1 pb-1 border-b border-gray-700/60 mb-2">
-              🧺 Sets
-            </h2>
-            <div className="flex gap-2 overflow-x-auto scrollbar-hide px-1 py-1">
-              {bundles.map((b) => (
-                <button
-                  key={b.id}
-                  type="button"
-                  onClick={() => openBundle(b.id)}
-                  className="flex-shrink-0 px-3 py-1.5 rounded-full bg-gray-800 hover:bg-gray-700 border border-gray-700/60 text-xs font-medium text-gray-200 transition-colors"
-                >
-                  {b.emoji || '🧺'} {b.name}
-                </button>
-              ))}
-            </div>
-          </section>
-        )}
+          {/* Products due for restock by purchase cadence */}
+          {(cadenceSuggestions || []).length > 0 && suggestionList({
+            icon: 'repeat',
+            title: 'Recurring purchases',
+            note: 'Due by their usual purchase interval.',
+            rows: cadenceSuggestions.map((c) => ({
+              id: c.product_id,
+              name: c.product_name,
+              detail: `${c.reasoning}, buy ${fmtQty(c.suggested_amount)}`,
+              when: c.days_until_expected < 0 ? 'overdue' : `in ≈${Math.max(0, Math.round(c.days_until_expected))} d`,
+              urgent: c.days_until_expected < 0,
+            })),
+            deselected: deselectedCadenceIds,
+            onToggle: toggleCadenceSelection,
+            onDismiss: onDismissCadence,
+            onAccept: acceptSelectedCadence,
+          })}
+        </main>
+      </div>
 
-        {/* Recommendations — recently fully-consumed products not kept in stock */}
-        {(recommendations || []).length > 0 && (
-          <section className="mt-6">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-brand-orange/90 px-1 pb-1 border-b border-gray-700/60 mb-2">
-              💡 Recommendations
-            </h2>
-            <p className="text-xs text-gray-500 px-1 mb-2">
-              Recently used up products. Tap one to add it to the list.
-            </p>
-            <ul className="space-y-2">
-              {recommendations.map((p) => (
-                <li key={p.id}>
-                  <button
-                    type="button"
-                    onClick={() => onAddByProduct?.(p)}
-                    className="w-full px-3 py-2 bg-gray-800 hover:bg-gray-700 active:bg-gray-700/80 rounded-xl flex items-center gap-3 text-left transition-colors"
-                  >
-                    <ProductThumbnail
-                      imageUrl={pictureUrl(p.picture_filename)}
-                      name={p.name}
-                    />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-white text-sm font-medium truncate">
-                        {p.name}
-                      </p>
-                      <p className="text-gray-500 text-xs">Out of stock</p>
-                    </div>
-                    <span className="text-brand-cobalt-300 text-xl font-bold" aria-hidden="true">＋</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-
-        {/* Suggestion — predictive proposal based on consumption velocity */}
-        {(proposal || []).length > 0 && (
-          <section className="mt-6 mb-2 bg-gray-800/60 border border-brand-cobalt/40 rounded-2xl p-3">
-            <div className="flex items-center justify-between mb-2">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-brand-cobalt-300">
-                💡 Suggestion
-              </h2>
-              <button
-                type="button"
-                onClick={onDismissProposal}
-                className="text-xs text-gray-400 hover:text-gray-200 px-2 py-1 rounded-lg hover:bg-gray-700"
-              >
-                Reject
-              </button>
-            </div>
-            <p className="text-xs text-gray-400 mb-2">
-              Products that will run out soon at the current rate of use.
-            </p>
-            <ul className="space-y-1.5">
-              {(proposal || []).map((p) => {
-                const checked = !deselectedProposalIds.has(p.product_id);
-                return (
-                  <li
-                    key={p.product_id}
-                    className="flex items-center gap-3 bg-gray-900/60 rounded-xl px-3 py-2"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => toggleProposalSelection(p.product_id)}
-                      className="h-4 w-4 accent-brand-cobalt"
-                      aria-label={`Select ${p.product_name}`}
-                    />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm text-white font-medium truncate">
-                        {p.product_name}
-                      </p>
-                      <p className="text-xs text-gray-500 truncate">
-                        Use: {fmtQty(p.weekly_rate)}/wk | In stock: {fmtQty(p.current_qty)} | Buy: {fmtQty(p.suggested_amount)} more
-                      </p>
-                    </div>
-                    <span
-                      className={
-                        'text-xs font-semibold px-2 py-0.5 rounded-full ' +
-                        (p.days_to_zero <= 2
-                          ? 'bg-red-900/40 text-red-300'
-                          : 'bg-amber-900/40 text-amber-300')
-                      }
-                    >
-                      in {Math.max(0, Math.round(p.days_to_zero))} d
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-            <div className="flex justify-end gap-2 mt-3">
-              <button
-                type="button"
-                onClick={acceptSelectedProposal}
-                disabled={
-                  (proposal || []).length === 0 ||
-                  deselectedProposalIds.size >= (proposal || []).length
-                }
-                className="px-3 h-9 rounded-xl bg-brand-cobalt hover:bg-brand-cobalt/90 disabled:bg-gray-700 disabled:text-gray-500 text-white text-sm font-semibold transition-colors"
-              >
-                Add selected
-              </button>
-            </div>
-          </section>
-        )}
-
-        {/* Recurring purchases — products due for restock by purchase cadence */}
-        {(cadenceSuggestions || []).length > 0 && (
-          <section className="mt-6 mb-2 bg-gray-800/60 border border-brand-cobalt/40 rounded-2xl p-3">
-            <div className="flex items-center justify-between mb-2">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-brand-cobalt-300">
-                🔁 Recurring purchases
-              </h2>
-              <button
-                type="button"
-                onClick={onDismissCadence}
-                className="text-xs text-gray-400 hover:text-gray-200 px-2 py-1 rounded-lg hover:bg-gray-700"
-              >
-                Reject
-              </button>
-            </div>
-            <p className="text-xs text-gray-400 mb-2">
-              Products that are due by their usual purchase interval.
-            </p>
-            <ul className="space-y-1.5">
-              {(cadenceSuggestions || []).map((c) => {
-                const checked = !deselectedCadenceIds.has(c.product_id);
-                const overdue = c.days_until_expected < 0;
-                return (
-                  <li
-                    key={c.product_id}
-                    className="flex items-center gap-3 bg-gray-900/60 rounded-xl px-3 py-2"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() => toggleCadenceSelection(c.product_id)}
-                      className="h-4 w-4 accent-brand-cobalt"
-                      aria-label={`Select ${c.product_name}`}
-                    />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm text-white font-medium truncate">
-                        {c.product_name}
-                      </p>
-                      <p className="text-xs text-gray-500 truncate">
-                        {c.reasoning} | Buy: {fmtQty(c.suggested_amount)} more
-                      </p>
-                    </div>
-                    <span
-                      className={
-                        'text-xs font-semibold px-2 py-0.5 rounded-full ' +
-                        (overdue
-                          ? 'bg-red-900/40 text-red-300'
-                          : 'bg-amber-900/40 text-amber-300')
-                      }
-                    >
-                      {overdue
-                        ? 'overdue'
-                        : `in ≈${Math.max(0, Math.round(c.days_until_expected))} d`}
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-            <div className="flex justify-end gap-2 mt-3">
-              <button
-                type="button"
-                onClick={acceptSelectedCadence}
-                disabled={
-                  (cadenceSuggestions || []).length === 0 ||
-                  deselectedCadenceIds.size >= (cadenceSuggestions || []).length
-                }
-                className="px-3 h-9 rounded-xl bg-brand-cobalt hover:bg-brand-cobalt/90 disabled:bg-gray-700 disabled:text-gray-500 text-white text-sm font-semibold transition-colors"
-              >
-                Add selected
-              </button>
-            </div>
-          </section>
-        )}
-      </main>
+      {comparing && <CompareStores coverage={coverage} onClose={() => setComparing(false)} />}
 
       {bundleDetail && (
-        <div
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-black/60 backdrop-blur-sm"
-          onClick={() => !bundleBusy && setBundleDetail(null)}
-        >
-          <div
-            className="bg-gray-800 rounded-2xl shadow-2xl w-full max-w-sm mx-4 p-6 max-h-[85vh] overflow-y-auto"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <h3 className="text-lg font-bold text-gray-100 text-center mb-1">
-              {bundleDetail.emoji || '🧺'} {bundleDetail.name}
-            </h3>
-            <p className="text-gray-400 text-sm text-center mb-4">
-              Choose which products to add to the list.
-            </p>
-            <ul className="space-y-1 mb-5">
-              {(bundleDetail.items || []).map((item) => {
-                const checked = !bundleUnchecked.has(item.product_id);
-                const hint = item.on_list ? 'on the list'
-                  : item.stock_amount > 0 ? 'in stock' : '';
-                return (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      onClick={() => toggleBundleItem(item.product_id)}
-                      className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-left text-sm transition-colors ${
-                        checked ? 'bg-gray-700 text-gray-100' : 'bg-gray-900 text-gray-500'
-                      }`}
-                    >
-                      <span
-                        className={`w-5 h-5 flex-shrink-0 rounded border-2 flex items-center justify-center text-[11px] ${
-                          checked
-                            ? 'bg-brand-cobalt border-brand-cobalt text-white'
-                            : 'border-gray-600 text-transparent'
-                        }`}
-                      >
-                        ✓
-                      </span>
-                      <span className="flex-1 truncate">{item.product_name}</span>
-                      {hint && (
-                        <span className="text-[10px] uppercase tracking-wide text-amber-400/80">
-                          {hint}
-                        </span>
-                      )}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-            <div className="space-y-2">
-              <button
-                type="button"
-                onClick={confirmBundlePush}
-                disabled={
-                  bundleBusy ||
-                  (bundleDetail.items || []).every((i) => bundleUnchecked.has(i.product_id))
-                }
-                className="w-full py-3 rounded-xl font-semibold text-white text-sm bg-brand-cobalt hover:bg-brand-cobalt-400 active:bg-brand-cobalt-600 disabled:opacity-40 transition-colors"
-              >
-                {bundleBusy ? 'Adding…' : 'Add to list'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setBundleDetail(null)}
-                disabled={bundleBusy}
-                className="w-full py-2 rounded-xl font-semibold text-gray-400 text-sm hover:text-gray-200 transition-colors"
-              >
-                Cancel
-              </button>
-            </div>
+        <Sheet title={[bundleDetail.emoji, bundleDetail.name].filter(Boolean).join(' ')} onClose={() => !bundleBusy && setBundleDetail(null)}>
+          <p className="text-gray-400 mb-3">Choose which products to add to the list.</p>
+          <ul className="divide-y divide-gray-700 mb-5">
+            {(bundleDetail.items || []).map((item) => (
+              <li key={item.id}>
+                <label className="flex items-center gap-3 min-h-[52px] py-1.5 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={!bundleUnchecked.has(item.product_id)}
+                    onChange={() => toggleBundleItem(item.product_id)}
+                    className="h-5 w-5 flex-shrink-0 accent-brand-orange"
+                  />
+                  <span className="flex-1 min-w-0 break-words leading-tight">{item.product_name}</span>
+                  <span className="text-sm text-warn whitespace-nowrap">
+                    {item.on_list ? 'On the list' : item.stock_amount > 0 ? 'In stock' : ''}
+                  </span>
+                </label>
+              </li>
+            ))}
+          </ul>
+          <div className="flex flex-col gap-2">
+            <button
+              type="button"
+              onClick={confirmBundlePush}
+              disabled={bundleBusy || (bundleDetail.items || []).every((i) => bundleUnchecked.has(i.product_id))}
+              className="btn-primary"
+            >
+              {bundleBusy ? 'Adding…' : 'Add to list'}
+            </button>
+            <button type="button" onClick={() => setBundleDetail(null)} disabled={bundleBusy} className="btn-text">Cancel</button>
           </div>
-        </div>
+        </Sheet>
       )}
     </div>
+  );
+}
+
+// "All 6" / "5 of 6".
+function coverageText(store, total) {
+  return store.carried === total ? `All ${total}` : `${store.carried} of ${total}`;
+}
+
+// One line in place of a strip of store chips on every row: the best store for
+// this list, the estimated price, and the way to the comparison.
+function StoreSummary({ coverage, estimatedTotal, onCompare }) {
+  const { total, stores } = coverage;
+  const best = stores[0];
+  const price = estimatedTotal > 0 ? `About ${Math.round(estimatedTotal)} €` : '';
+  if (!best) return <p className="px-4 pb-3 text-gray-400">{price}</p>;
+  const more = stores.length > 1 ? `compare ${stores.length} stores` : 'see details';
+  return (
+    <div className="px-4 pb-3">
+      <button onClick={onCompare} className="w-full min-h-[62px] px-4 py-2.5 rounded-2xl bg-gray-700 flex items-center gap-3 text-left transition-colors hover:bg-gray-600 active:bg-gray-600">
+        <span className="flex-1 min-w-0">
+          <span className="block text-[17px] font-bold leading-tight">
+            {best.name} has {best.carried === total ? `all ${total}` : `${best.carried} of ${total}`}
+          </span>
+          <span className="block text-sm text-gray-300 mt-0.5">{price ? `${price}, ${more}` : more.charAt(0).toUpperCase() + more.slice(1)}</span>
+        </span>
+        <Icon name="next" size={20} />
+      </button>
+    </div>
+  );
+}
+
+function CompareStores({ coverage, onClose }) {
+  const { total, stores } = coverage;
+  const names = (list) => (list.length > 2 ? `${list.slice(0, 2).join(', ')} and ${list.length - 2} more` : list.join(', '));
+  return (
+    <Sheet title="Compare stores" onClose={onClose}>
+      <ul className="-mx-5 divide-y divide-gray-700">
+        {stores.map((s) => (
+          <li key={s.store_id} className="px-5 py-3.5">
+            <p className="flex items-baseline justify-between gap-3 text-[17px] font-bold">
+              <span className="min-w-0 break-words">{s.name}</span>
+              <span className="whitespace-nowrap">{coverageText(s, total)}</span>
+            </p>
+            <div className="flex h-2.5 my-2 rounded overflow-hidden bg-gray-900" aria-hidden="true">
+              <span className="bg-brand-orange" style={{ width: `${(s.carried / total) * 100}%` }} />
+              <span className="bg-gray-600" style={{ width: `${(s.unknown.length / total) * 100}%` }} />
+            </div>
+            {s.carried === total && <p className="text-sm text-gray-400">Everything on your list</p>}
+            {s.missing.length > 0 && <p className="text-sm text-warn">Missing {names(s.missing)}</p>}
+            {s.unknown.length > 0 && <p className="text-sm text-gray-400">No data on {names(s.unknown)}</p>}
+          </li>
+        ))}
+      </ul>
+    </Sheet>
   );
 }
 
@@ -2439,17 +2183,11 @@ function ShoppingListOverlay({
 function UseSoonOverlay({
   entries,
   products,
-  onClose,
+  productGroups,
+  docked,
   onPickProduct,
   unitAbbrById,
 }) {
-  const [interactive, setInteractive] = useState(false);
-  useEffect(() => {
-    setInteractive(false);
-    const id = setTimeout(() => setInteractive(true), 350);
-    return () => clearTimeout(id);
-  }, []);
-
   const productById = useMemo(() => {
     const m = new Map();
     for (const p of products || []) m.set(p.id, p);
@@ -2494,83 +2232,73 @@ function UseSoonOverlay({
       .sort((a, b) => a.days_left - b.days_left);
   }, [entries, productById]);
 
-  const badgeClasses = (days) => {
-    if (days < 0) return 'bg-red-900/60 text-red-200';
-    if (days <= 2) return 'bg-red-900/40 text-red-300';
-    if (days <= 7) return 'bg-amber-900/40 text-amber-300';
-    return 'bg-gray-700 text-gray-300';
-  };
+  const groupNameById = useMemo(
+    () => new Map((productGroups || []).map((g) => [g.id, g.name])),
+    [productGroups],
+  );
 
-  const badgeText = (days) => {
-    if (days < 0) return `${Math.abs(days)} d ago`;
+  const dayText = (days) => {
+    if (days < -1) return `${-days} days ago`;
+    if (days === -1) return 'Yesterday';
     if (days === 0) return 'Today';
     if (days === 1) return 'Tomorrow';
-    return `in ${days} d`;
+    return `${days} days`;
   };
 
+  const sections = [
+    { title: 'Past date', color: '#a81728', rows: rows.filter((r) => r.days_left < 0) },
+    { title: 'Next two days', color: '#a93510', rows: rows.filter((r) => r.days_left >= 0 && r.days_left <= 2) },
+    { title: 'This week', color: '#0a6658', rows: rows.filter((r) => r.days_left > 2 && r.days_left <= 7) },
+    { title: 'Later', color: '#1c4f9f', rows: rows.filter((r) => r.days_left > 7) },
+  ].filter((sec) => sec.rows.length > 0);
+
   return (
-    <div
-      className="fixed inset-0 z-40 bg-gray-900 flex flex-col overlay-enter"
-      style={{ pointerEvents: interactive ? 'auto' : 'none' }}
-    >
-      <header className="sticky top-0 z-10 bg-gray-800 text-white px-4 py-3 shadow-md border-b border-gray-700 flex items-center gap-3">
-        <button
-          onClick={onClose}
-          className="px-3 h-9 rounded-full bg-gray-700 hover:bg-gray-600 text-sm font-medium"
-          aria-label="Close"
-        >
-          ← Close
-        </button>
-        <h1 className="text-lg font-bold tracking-tight flex-1 truncate">
-          ⏳ Use soon
-        </h1>
-      </header>
-      <main
-        className="flex-1 overflow-y-auto px-3 pb-8"
-        style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 1.5rem)' }}
-      >
-        {rows.length === 0 ? (
-          <div className="text-center py-16 text-gray-500">
-            <p className="text-5xl mb-3" aria-hidden="true">✨</p>
-            <p className="text-lg">Nothing expires soon.</p>
-            <p className="text-sm mt-2 text-gray-600">
-              No dates to worry about this week.
-            </p>
+    <div className={`page overflow-y-auto ${docked ? 'md:right-[384px]' : ''}`}>
+      <div className="w-full max-w-2xl mx-auto md:px-4 pb-8">
+        <header className="px-4 md:px-0 pb-4" style={{ paddingTop: 'calc(env(safe-area-inset-top) + 18px)' }}>
+          <h1 className="heading text-[30px]">Use soon</h1>
+        </header>
+        {sections.length === 0 ? (
+          <div className="flex flex-col items-center text-center py-14 px-6">
+            <Pack name="apple" height={110} />
+            <p className="heading text-xl mt-5">Nothing expires soon</p>
+            <p className="text-gray-400 mt-1">No dates to worry about this week.</p>
           </div>
         ) : (
-          <ul className="mt-4 space-y-2">
-            {rows.map((row) => (
-              <li key={row.id}>
-                <button
-                  type="button"
-                  onClick={() => onPickProduct?.(row.product_id)}
-                  className="w-full px-3 py-2 bg-gray-800 hover:bg-gray-700 active:bg-gray-700/80 rounded-xl flex items-center gap-3 text-left transition-colors"
-                >
-                  <ProductThumbnail
-                    imageUrl={row.product ? pictureUrl(row.product.picture_filename) : null}
-                    name={row.product?.name ?? `#${row.product_id}`}
-                  />
-                  <div className="flex-1 min-w-0">
-                    <p className="text-white text-sm font-medium truncate">
-                      {row.product?.name ?? `Product #${row.product_id}`}
-                    </p>
-                    <p className="text-gray-500 text-xs truncate">
-                      {qtyText(row.amount, row.product, unitAbbrById)} · expires {row.best_before_date}
-                    </p>
-                  </div>
-                  <span
-                    className={
-                      'text-xs font-semibold px-2 py-0.5 rounded-full ' + badgeClasses(row.days_left)
-                    }
-                  >
-                    {badgeText(row.days_left)}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          sections.map((sec) => (
+            <section key={sec.title} className="bg-gray-800 mb-2.5">
+              <h2 className="heading sticky top-0 z-[5] text-[17px] leading-[42px] px-4 text-white" style={{ backgroundColor: sec.color }}>
+                {sec.title}
+              </h2>
+              <ul className="divide-y divide-gray-700/60">
+                {sec.rows.map((row) => (
+                  <li key={row.id}>
+                    <button
+                      type="button"
+                      onClick={() => onPickProduct?.(row.product_id)}
+                      className="w-full min-h-[72px] px-4 py-2 flex items-center gap-3 text-left transition-colors hover:bg-gray-700 active:bg-gray-700"
+                    >
+                      <ProductThumbnail
+                        imageUrl={thumbUrl(row.product?.picture_filename)}
+                        name=""
+                        look={groupLook(groupNameById.get(row.product?.product_group_id))}
+                      />
+                      <span className="flex-1 min-w-0">
+                        <span className="text-base font-medium leading-tight line-clamp-2 break-words">{row.product?.name ?? `Product #${row.product_id}`}</span>
+                        <span className="block text-sm text-gray-400">
+                          {qtyText(row.amount, row.product, unitAbbrById)}, best before{' '}
+                          {new Date(`${row.best_before_date.slice(0, 10)}T00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                        </span>
+                      </span>
+                      <span className={`heading text-[15px] whitespace-nowrap ${row.days_left < 0 ? 'text-danger' : row.days_left <= 2 ? 'text-warn' : ''}`}>{dayText(row.days_left)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))
         )}
-      </main>
+      </div>
     </div>
   );
 }
@@ -2580,6 +2308,20 @@ function UseSoonOverlay({
 // One-shot file/camera picker → POST /receipts/parse → editable confirmation
 // sheet → POST /receipts/commit. Image stays in memory (no upload/storage).
 // ---------------------------------------------------------------------------
+function ReceiptArt({ reading = false }) {
+  return (
+    <span className="relative" aria-hidden="true">
+      <svg viewBox="0 0 110 140" width="110" height="140" className="-rotate-3">
+        <path d="M8 4h94v128l-11.750-9-11.750 9-11.750-9-11.750 9-11.750-9-11.750 9-11.750-9L8 132z" fill="#ffffff" />
+        <path d="M22 26h40M22 44h52M22 62h34M22 80h46" stroke="#b9abc4" strokeWidth="6" strokeLinecap="round" />
+        <path d="M84 44h6M78 62h12M84 80h6" stroke="#ea5410" strokeWidth="6" strokeLinecap="round" />
+        <path d="M22 104h68" stroke="#140c1a" strokeWidth="8" strokeLinecap="round" />
+      </svg>
+      {reading && <span className="scan-line absolute -left-4 -right-4 top-14 h-[3px] rounded bg-brand-orange" />}
+    </span>
+  );
+}
+
 function ReceiptModal({ products, onClose, onCommitted, onToast }) {
   const [interactive, setInteractive] = useState(false);
   useEffect(() => {
@@ -2666,7 +2408,7 @@ function ReceiptModal({ products, onClose, onCommitted, onToast }) {
         lines: linesToCommit,
       });
       const body = resp.data;
-      onToast?.(`🧾 ${body.added} line${body.added === 1 ? '' : 's'} added${body.failed ? ` (${body.failed} failed)` : ''}`, body.failed ? 'error' : 'success');
+      onToast?.(`${body.added} line${body.added === 1 ? '' : 's'} added${body.failed ? ` (${body.failed} failed)` : ''}`, body.failed ? 'error' : 'success');
       onCommitted?.(body.added || 0);
       if (body.failed > 0) {
         // Keep the failed lines open: mark the ones that went through as
@@ -2699,92 +2441,84 @@ function ReceiptModal({ products, onClose, onCommitted, onToast }) {
 
   return (
     <div
-      className="fixed inset-0 z-40 bg-gray-900 flex flex-col overlay-enter"
-      style={{ pointerEvents: interactive ? 'auto' : 'none' }}
+      className="fixed inset-0 z-50 bg-gray-900 flex flex-col overlay-enter"
+      style={{ pointerEvents: interactive ? 'auto' : 'none', paddingTop: 'env(safe-area-inset-top)', paddingBottom: 'env(safe-area-inset-bottom)' }}
     >
-      <header className="sticky top-0 z-10 bg-gray-800 text-white px-4 py-3 shadow-md border-b border-gray-700 flex items-center gap-3">
-        <button
-          onClick={onClose}
-          className="px-3 h-9 rounded-full bg-gray-700 hover:bg-gray-600 text-sm font-medium"
-        >
-          ← Close
+      <header className="w-full max-w-2xl mx-auto px-2 py-3 flex items-center gap-1">
+        <button onClick={onClose} className="icon-btn" aria-label="Close">
+          <Icon name="back" />
         </button>
-        <h1 className="text-lg font-bold tracking-tight flex-1 truncate">
-          🧾 Scan receipt
-        </h1>
+        <h1 className="heading text-[26px]">Scan receipt</h1>
       </header>
 
-      <main className="flex-1 overflow-y-auto px-4 py-4">
+      <main className="flex-1 min-h-0 overflow-y-auto w-full max-w-2xl mx-auto px-4 pb-6">
         {error && (
-          <div className="mb-3 px-3 py-2 bg-red-900/40 border border-red-700 text-red-200 text-sm rounded-xl whitespace-pre-line">
+          <div role="alert" className="mb-4 px-4 py-3 bg-[#a81728] text-white font-medium rounded-2xl whitespace-pre-line">
             {error}
           </div>
         )}
 
         {phase === 'pick' && (
-          <div className="text-center py-8">
-            <p className="text-5xl mb-4" aria-hidden="true">📸</p>
-            <p className="text-gray-300 mb-6">
-              Choose a photo of the receipt or take a new one. AI reads the lines and suggests matching products.
+          <div className="flex flex-col items-center text-center pt-10">
+            <ReceiptArt />
+            <p className="text-gray-300 my-6 max-w-sm">
+              Take a photo of the receipt or choose one. AI reads the lines and suggests matching products.
             </p>
-            <label className="inline-block px-5 py-3 bg-brand-cobalt hover:bg-brand-cobalt-400 rounded-xl text-white font-semibold cursor-pointer">
-              Choose image
+            <label className="btn-primary inline-flex items-center gap-2 cursor-pointer focus-within:ring-2 focus-within:ring-white">
+              <Icon name="receipt" /> Choose image
               <input
                 type="file"
                 accept="image/*"
                 capture="environment"
                 onChange={(e) => handleFile(e.target.files?.[0])}
-                className="hidden"
+                className="sr-only"
               />
             </label>
           </div>
         )}
 
         {phase === 'parsing' && (
-          <div className="text-center py-12 text-gray-400">
-            <p className="text-4xl mb-3 animate-pulse" aria-hidden="true">🔍</p>
+          <div className="flex flex-col items-center gap-5 pt-10 text-gray-300" role="status">
+            <ReceiptArt reading />
             <p>Reading receipt…</p>
           </div>
         )}
 
         {(phase === 'review' || phase === 'committing') && parsed && (
           <>
-            <div className="mb-3 text-xs text-gray-400">
-              {parsed.store !== 'unknown' && <>Store: {parsed.store} · </>}
-              {parsed.date && <>Date: {parsed.date} · </>}
-              {(parsed.lines || []).length} lines read
-            </div>
-            <ul className="space-y-2">
+            <p className="mb-3 text-gray-400">
+              {[
+                `${(parsed.lines || []).length} lines read`,
+                parsed.store !== 'unknown' && parsed.store ? `from ${parsed.store}` : null,
+                parsed.date ? `on ${parsed.date}` : null,
+              ].filter(Boolean).join(' ')}
+            </p>
+            <ul className="bg-gray-800 rounded-2xl divide-y divide-gray-700/60">
               {(parsed.lines || []).map((line, idx) => {
                 const ov = overrides[idx] || {};
                 const matchedProduct = ov.productId ? productById.get(ov.productId) : null;
                 return (
                   <li
                     key={idx}
-                    className={
-                      'rounded-xl border p-3 ' +
-                      (ov.ignored
-                        ? 'bg-gray-800/40 border-gray-700 opacity-60'
-                        : 'bg-gray-800 border-gray-700')
-                    }
+                    className={`px-4 py-2.5 transition-opacity ${ov.ignored ? 'opacity-60' : ''}`}
                   >
                     <div className="flex items-center gap-3">
                       <input
                         type="checkbox"
                         checked={!ov.ignored}
                         onChange={(e) => setLineField(idx, { ignored: !e.target.checked })}
-                        className="h-4 w-4 accent-brand-cobalt"
+                        className="h-5 w-5 flex-shrink-0 accent-brand-orange"
                         aria-label={`Include line ${idx + 1}`}
                       />
                       <div className="flex-1 min-w-0">
-                        <p className="text-sm text-white font-medium truncate">
-                          {matchedProduct?.name ?? '(no match — skipped)'}
+                        <p className="text-base leading-tight font-medium break-words">
+                          {matchedProduct?.name ?? 'No match, skipped'}
                         </p>
-                        <p className="text-xs text-gray-500 truncate">
+                        <p className="text-sm text-gray-400 break-words">
                           {line.raw_text}
-                          {line.price > 0 && <> · {Number(line.price).toFixed(2).replace('.', ',')} €</>}
+                          {line.price > 0 && <>, {Number(line.price).toFixed(2).replace('.', ',')} €</>}
                           {line.confidence > 0 && (
-                            <> · {Math.round(line.confidence * 100)}% sure</>
+                            <>, {Math.round(line.confidence * 100)}% sure</>
                           )}
                         </p>
                       </div>
@@ -2795,19 +2529,19 @@ function ReceiptModal({ products, onClose, onCommitted, onToast }) {
                         value={ov.qty}
                         onChange={(e) => setLineField(idx, { qty: e.target.value })}
                         disabled={ov.ignored}
-                        className="w-16 px-2 py-1 bg-gray-900 border border-gray-700 rounded-lg text-white text-sm text-right disabled:opacity-50"
+                        className="field w-[72px] px-3 text-right disabled:opacity-50"
                       />
                     </div>
                   </li>
                 );
               })}
             </ul>
-            <div className="mt-4 flex justify-end gap-2">
+            <div className="mt-5 grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={onClose}
                 disabled={phase === 'committing'}
-                className="px-3 h-9 rounded-xl bg-gray-700 hover:bg-gray-600 text-white text-sm font-semibold"
+                className="btn-quiet"
               >
                 Cancel
               </button>
@@ -2815,7 +2549,7 @@ function ReceiptModal({ products, onClose, onCommitted, onToast }) {
                 type="button"
                 onClick={handleCommit}
                 disabled={phase === 'committing'}
-                className="px-4 h-9 rounded-xl bg-brand-cobalt hover:bg-brand-cobalt-400 disabled:bg-gray-700 text-white text-sm font-semibold"
+                className="btn-primary"
               >
                 {phase === 'committing' ? 'Adding…' : 'Add to stock'}
               </button>
@@ -3057,8 +2791,10 @@ function ShoppingQuickAdd({
 
   const showSuggestions = debounced.length > 0;
 
+  const resultClass = 'w-full min-h-[64px] px-3 py-2 flex items-center gap-3 text-left transition-colors hover:bg-gray-700 active:bg-gray-700';
+
   return (
-    <div className="bg-gray-800/95 border-b border-gray-700 px-3 py-2 sticky top-[56px] z-[5]">
+    <div className="relative z-20 px-4 pb-3">
       <div className="relative">
         <input
           ref={inputRef}
@@ -3066,55 +2802,33 @@ function ShoppingQuickAdd({
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={handleKeyDown}
-          placeholder="Search or add a product…"
-          className="w-full h-11 pl-10 pr-10 rounded-xl bg-gray-700 text-white placeholder:text-gray-400 outline-none focus:ring-2 focus:ring-brand-orange/60"
+          placeholder="Search or add a product"
+          aria-label="Search or add a product"
+          className="field w-full pl-11 pr-12 bg-gray-800"
           autoComplete="off"
           inputMode="search"
         />
-        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" aria-hidden="true">🔍</span>
+        <Icon name="search" size={21} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
         {query && (
-          <button
-            onClick={reset}
-            className="absolute right-2 top-1/2 -translate-y-1/2 px-2 py-1 text-gray-400 hover:text-white text-sm"
-            aria-label="Clear search"
-          >
-            ✕
+          <button onClick={reset} className="icon-btn absolute right-0.5 top-0.5 text-gray-400" aria-label="Clear search">
+            <Icon name="close" size={20} />
           </button>
         )}
       </div>
 
+      {/* Over the list, so the rows below do not jump while typing */}
       {showSuggestions && (
-        <div className="mt-2 max-h-[60vh] overflow-y-auto rounded-xl bg-gray-700/40 border border-gray-700">
-          {/* Local product hits */}
-          {localResults.length > 0 && (
-            <div className="px-3 pt-2 pb-1 text-[10px] uppercase tracking-wider font-semibold text-gray-400">
-              My products
-            </div>
-          )}
+        <div className="absolute left-4 right-4 top-[54px] max-h-[60vh] overflow-y-auto rounded-2xl bg-gray-800 border border-gray-600 shadow-2xl divide-y divide-gray-700/60">
           {localResults.map((p) => (
-            <button
-              key={`p-${p.id}`}
-              onClick={() => handleAddProduct(p)}
-              className="w-full px-3 py-2 flex items-center gap-3 hover:bg-gray-700/80 active:bg-gray-700 text-left"
-            >
-              <ProductThumbnail
-                imageUrl={pictureUrl(p.picture_filename)}
-                name={p.name}
-              />
-              <div className="flex-1 min-w-0">
-                <p className="text-sm text-white font-medium truncate">
-                  {p.name}
-                  {p.kind === 'concept' && (
-                    <span className="ml-2 align-middle text-[10px] font-semibold px-1.5 py-0.5 rounded-lg bg-gray-700 text-gray-300">
-                      generic
-                    </span>
-                  )}
-                </p>
-                <p className="text-xs text-gray-400 truncate">
-                  {p.product_group_id != null ? '' : 'No group'}
-                </p>
-              </div>
-              <span className="text-emerald-400 text-lg" aria-hidden="true">＋</span>
+            <button key={`p-${p.id}`} onClick={() => handleAddProduct(p)} className={resultClass}>
+              <ProductThumbnail imageUrl={thumbUrl(p.picture_filename)} name="" />
+              <span className="flex-1 min-w-0">
+                <span className="text-base font-medium leading-tight line-clamp-2 break-words">{p.name}</span>
+                {(p.kind === 'concept' || p.product_group_id == null) && (
+                  <span className="block text-sm text-gray-400">{p.kind === 'concept' ? 'Any brand' : 'No group'}</span>
+                )}
+              </span>
+              <Icon name="plus" className="text-brand-orange" />
             </button>
           ))}
 
@@ -3122,55 +2836,35 @@ function ShoppingQuickAdd({
               and query is substantive, so products that are similar to a
               local one but not yet in the DB can still be added. */}
           {scraperAvailable && debounced.length >= 3 && (
-            <div className={localResults.length > 0 ? 'border-t border-gray-700/70' : ''}>
-              <div className="px-3 pt-2 pb-1 flex items-center gap-2 text-[10px] uppercase tracking-wider font-semibold text-blue-300">
-                <span>K-Ruoka</span>
-                {scraperLoading && (
-                  <span className="text-gray-400 normal-case tracking-normal">— searching…</span>
-                )}
-              </div>
+            <>
+              <p className="px-3 py-2 text-sm font-semibold text-gray-300" role="status">
+                {scraperLoading
+                  ? 'Searching K-Ruoka…'
+                  : scraperResults.length > 0 ? 'From K-Ruoka' : (scraperError ?? 'No results from K-Ruoka.')}
+              </p>
               {!scraperLoading && scraperResults.map((sp, idx) => (
-                <button
-                  key={`sp-${idx}-${sp.ean || sp.name}`}
-                  onClick={() => handleAddEan(sp)}
-                  className="w-full px-3 py-2 flex items-center gap-3 hover:bg-gray-700/80 active:bg-gray-700 text-left"
-                >
-                  <ProductThumbnail imageUrl={sp.image_url || null} name={sp.name} />
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm text-white font-medium truncate">{sp.name}</p>
-                    <p className="text-xs text-blue-300 truncate flex items-center gap-1">
-                      <span className="inline-block px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 text-[10px] font-semibold uppercase">
-                        K-Ruoka
-                      </span>
-                      {sp.ean ? <span>· {sp.ean}</span> : null}
-                    </p>
-                  </div>
-                  <span className="text-blue-400 text-lg" aria-hidden="true">↗</span>
+                <button key={`sp-${idx}-${sp.ean || sp.name}`} onClick={() => handleAddEan(sp)} className={resultClass}>
+                  <ProductThumbnail imageUrl={sp.image_url || null} name="" />
+                  <span className="flex-1 min-w-0">
+                    <span className="text-base font-medium leading-tight line-clamp-2 break-words">{sp.name}</span>
+                    {sp.ean && <span className="block text-sm text-gray-400">{sp.ean}</span>}
+                  </span>
+                  <Icon name="plus" className="text-gray-300" />
                 </button>
               ))}
-              {!scraperLoading && scraperResults.length === 0 && (
-                <p className="px-3 py-2 text-xs text-gray-500">
-                  {scraperError ?? 'No results from K-Ruoka.'}
-                </p>
-              )}
-            </div>
+            </>
           )}
 
           {/* Always-available free-text fallback */}
-          <button
-            onClick={handleAddNote}
-            className="w-full px-3 py-2 flex items-center gap-3 hover:bg-gray-700/80 active:bg-gray-700 text-left border-t border-gray-700"
-          >
-            <div className="w-12 h-12 flex-shrink-0 rounded-lg bg-gray-700 flex items-center justify-center text-2xl select-none">
-              📝
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm text-white font-medium truncate">
-                Add as note: "{query.trim() || '…'}"
-              </p>
-              <p className="text-xs text-gray-400">Free text on the list</p>
-            </div>
-            <span className="text-emerald-400 text-lg" aria-hidden="true">＋</span>
+          <button onClick={handleAddNote} className={resultClass}>
+            <span className="w-[50px] h-[50px] flex-shrink-0 rounded-[10px] bg-gray-700 flex items-center justify-center">
+              <Icon name="note" size={26} />
+            </span>
+            <span className="flex-1 min-w-0">
+              <span className="block text-base font-medium leading-tight truncate">Add "{query.trim() || '…'}" as a note</span>
+              <span className="block text-sm text-gray-400">Free text on the list</span>
+            </span>
+            <Icon name="plus" className="text-brand-orange" />
           </button>
         </div>
       )}
@@ -3187,9 +2881,10 @@ function ShoppingListRow({
   item,
   product,
   shown,
+  look,
   stockAmount = 0,
   variants,
-  fullCoverageStores = new Set(),
+  bestStore,
   bundleName,
   onToggleDone,
   onDeleteItem,
@@ -3202,14 +2897,14 @@ function ShoppingListRow({
   const face = shown ?? product;
   const name = face?.name ?? item.ha_item_name ?? `#${item.product_id}`;
   const nameShown = !!face && face.id !== item.product_id;
-  // Kept-in-stock items that ran fully out get a red "Out of stock" badge;
-  // otherwise the auto-added (below-threshold) badge stays amber "Low".
+  // Kept-in-stock items that ran fully out read "Out of stock";
+  // otherwise the auto-added (below-threshold) line reads "Running low".
   const outOfStock = parseFloat(stockAmount ?? 0) <= 0;
   const isNote = product?.name === NOTE_SENTINEL_NAME;
   const displayName = isNote ? (item.note || 'Note') : name;
   const context = isNote ? '' : rowContext(item, product, face);
-  const imgUrl = isNote ? null : pictureUrl(face?.picture_filename);
-  const availableStores = isNote ? [] : (face?.stores || []).filter((s) => s.available);
+  const verdict = isNote || item.done ? null : (face?.stores || []).find((s) => s.store_id === bestStore?.store_id);
+  const [open, setOpen] = useState(false);
 
   const amount = parseFloat(item.amount ?? 1) || 1;
   const hint = isNote || item.done ? '' : buyHintText(item, nameShown);
@@ -3225,171 +2920,95 @@ function ShoppingListRow({
     onStep(item, +1);
   };
 
-  const controls = (
-    <>
-      {/* Amount with a ± stepper; on a requirement row ("3,5 dl") the
-          stepper counts packages of the product to buy. */}
-      <div className="flex items-center gap-1 flex-shrink-0">
-        <button
-          onClick={handleDec}
-          className="w-7 h-7 rounded-lg bg-gray-700 hover:bg-gray-600 text-white text-base leading-none"
-          aria-label={isRequirementRow(item) ? 'One package less' : 'Decrease'}
-        >
-          −
-        </button>
-        <span className="text-sm text-white font-semibold min-w-6 px-1 text-center whitespace-nowrap">
-          {item.display?.qty_text ?? (amount % 1 === 0 ? amount : amount.toFixed(1))}
-        </span>
-        <button
-          onClick={handleInc}
-          className="w-7 h-7 rounded-lg bg-gray-700 hover:bg-gray-600 text-white text-base leading-none"
-          aria-label={isRequirementRow(item) ? 'One package more' : 'Increase'}
-        >
-          +
-        </button>
-      </div>
-
-      {/* Pin to exact brand — pinned rows are excluded from cross-brand AI
-          fulfillment (only this exact product ticks them off). */}
-      {!isNote && (
-        <button
-          onClick={(e) => { e.stopPropagation(); onTogglePin?.(item); }}
-          className={`w-7 h-7 flex-shrink-0 rounded-lg transition ${
-            item.pinned
-              ? 'bg-gray-700 ring-1 ring-inset ring-brand-orange'
-              : 'grayscale opacity-40 hover:opacity-100 hover:grayscale-0 hover:bg-gray-700'
-          }`}
-          aria-label={item.pinned ? 'Allow any brand' : 'Lock to this brand'}
-          title={item.pinned
-            ? 'Only this product ticks it off — other brands do not count'
-            : 'Any brand of the same type ticks this off'}
-        >
-          📌
-        </button>
-      )}
-    </>
-  );
+  // Only what is unusual about the row: a plain one stays a name and a price.
+  const warnings = item.done ? [] : [
+    item.auto_added ? (outOfStock ? 'Out of stock' : 'Running low') : null,
+    verdict && !verdict.available ? `Not at ${shortStoreName(bestStore.name)}` : null,
+  ].filter(Boolean);
+  const details = [
+    !isNote && face?.unit_price != null ? `${Number(face.unit_price).toFixed(2).replace('.', ',')} €` : null,
+    hint, context, bundleName, item.pinned ? 'Only this brand' : null,
+  ].filter(Boolean);
+  const requirement = isRequirementRow(item);
 
   return (
-    <li className={`bg-gray-800 rounded-xl border border-gray-700/60 ${item.done ? 'opacity-50' : ''}`}>
-      <div className="flex items-center gap-3 px-3 py-2">
-        {/* Done toggle */}
+    <li className={`transition-opacity duration-200 ${item.done ? 'opacity-55' : ''}`}>
+      <div className="flex items-center gap-2 pl-2 pr-3 py-2.5">
         <button
           onClick={() => onToggleDone(item)}
-          className={`w-7 h-7 flex-shrink-0 rounded-full border-2 flex items-center justify-center text-xs ${
-            item.done
-              ? 'bg-emerald-500 border-emerald-500 text-white'
-              : 'border-gray-500 text-transparent hover:border-emerald-400'
-          }`}
-          aria-label={item.done ? 'Mark as not done' : 'Mark as done'}
+          className="w-11 h-11 flex-shrink-0 flex items-center justify-center"
+          aria-label={`${item.done ? 'Mark as not done' : 'Mark as done'}: ${displayName}`}
         >
-          ✓
+          <span
+            className="w-7 h-7 rounded-full border-[2.5px] flex items-center justify-center text-white transition-colors duration-200"
+            style={{ borderColor: item.done ? look.color : '#8f7d9c', backgroundColor: item.done ? look.color : 'transparent' }}
+          >
+            {item.done && <Icon name="check" size={18} />}
+          </span>
         </button>
 
-        {isNote ? (
-          <div className="w-12 h-12 flex-shrink-0 rounded-lg bg-gray-700 flex items-center justify-center text-2xl select-none">
-            📝
-          </div>
-        ) : (
-          <ProductThumbnail imageUrl={imgUrl} name={displayName} />
-        )}
-
-        <div className="flex-1 min-w-0">
-          <p className={`text-sm font-medium line-clamp-2 break-words ${item.done ? 'line-through text-gray-500' : 'text-white'}`}>
-            {displayName}
-          </p>
-          <div className="flex items-center gap-2 flex-wrap">
-            {item.auto_added ? (
-              outOfStock ? (
-                <span className="text-[10px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded bg-red-500/20 text-red-300 border border-red-500/40">
-                  Out of stock
-                </span>
-              ) : (
-                <span className="text-[10px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">
-                  Low
-                </span>
-              )
-            ) : null}
-            {bundleName && (
-              <span className="text-[10px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded bg-gray-700 text-gray-300 border border-gray-600/60">
-                {bundleName}
-              </span>
-            )}
-            {/* ≥sm the chips sit inline in the badge row; on phones they move
-                to their own wrapping strip at the bottom of the card. */}
-            {availableStores.length > 0 && (
-              <span className="hidden sm:contents">
-                {availableStores.map((s) => (
-                  <StoreChip key={s.store_id} store={s} green={fullCoverageStores.has(s.store_id)} />
-                ))}
-              </span>
-            )}
-            {context && (
-              <p className="text-xs text-gray-400 truncate">{context}</p>
-            )}
-          </div>
-        </div>
-
-        {/* ≥sm the stepper and pin sit in the row; phones get them on a
-            second line so the name keeps the width. */}
-        <div className="hidden sm:flex items-center gap-3 flex-shrink-0">{controls}</div>
-
-        {/* Delete */}
         <button
-          onClick={() => onDeleteItem(item)}
-          className="w-7 h-7 flex-shrink-0 rounded-lg text-gray-500 hover:text-red-400 hover:bg-red-500/10"
-          aria-label="Remove"
-          title="Remove"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          className="flex-1 min-w-0 flex items-center gap-3 text-left"
         >
-          🗑
+          {isNote ? (
+            <span className="w-[56px] h-[56px] flex-shrink-0 rounded-[11px] bg-gray-700 flex items-center justify-center">
+              <Icon name="note" size={28} />
+            </span>
+          ) : (
+            <ProductThumbnail imageUrl={thumbUrl(face?.picture_filename)} name="" look={look} size="w-[56px] h-[56px] rounded-[11px]" />
+          )}
+          <span className="flex-1 min-w-0">
+            <span className={`text-base leading-tight font-semibold break-words line-clamp-3 ${item.done ? 'line-through' : ''}`}>{displayName}</span>
+            {details.length > 0 && <span className="block text-sm leading-snug text-gray-300 break-words">{details.join(', ')}</span>}
+            {warnings.length > 0 && <span className="block text-sm leading-snug text-warn">{warnings.join(', ')}</span>}
+          </span>
         </button>
-      </div>
 
-      {/* Phones: the stepper and pin under the name, beside what to buy */}
-      <div className="sm:hidden flex items-center gap-2 pl-[3.25rem] pr-3 pb-2 -mt-1">
-        {controls}
-        {hint && (
-          <p className="flex-1 min-w-0 text-xs text-gray-300 truncate" title={hint}>
-            🛒 {hint}
-          </p>
-        )}
-      </div>
-
-      {/* What to buy, on its own line */}
-      {hint && (
-        <p className="hidden sm:block px-3 pb-2 -mt-1 text-xs text-gray-300 truncate" title={hint}>
-          🛒 {hint}
-        </p>
-      )}
-
-      {/* Store chips on their own wrapping row on narrow screens */}
-      {availableStores.length > 0 && (
-        <div className="sm:hidden flex flex-wrap gap-1.5 px-3 pb-2 -mt-1">
-          {availableStores.map((s) => (
-            <StoreChip key={s.store_id} store={s} green={fullCoverageStores.has(s.store_id)} />
-          ))}
+        {/* On a requirement row ("3,5 dl") the stepper counts packages of the
+            product to buy. */}
+        <div className="flex items-center flex-shrink-0 rounded-xl bg-gray-700">
+          <button onClick={handleDec} className="icon-btn w-10 hover:bg-gray-600" aria-label={requirement ? 'One package less' : 'Decrease'}>
+            <Icon name="minus" size={18} />
+          </button>
+          <span className="min-w-5 text-center text-base font-bold whitespace-nowrap">
+            <Count value={item.display?.qty_text ?? String(amount % 1 === 0 ? amount : amount.toFixed(1))} />
+          </span>
+          <button onClick={handleInc} className="icon-btn w-10 hover:bg-gray-600" aria-label={requirement ? 'One package more' : 'Increase'}>
+            <Icon name="plus" size={18} />
+          </button>
         </div>
-      )}
+      </div>
 
-      {/* "Usually bought" child suggestions for parent products */}
-      {!item.done && variants.length > 0 && (
-        <div className="px-3 pb-2 -mt-1">
-          <div className="flex gap-2 overflow-x-auto scrollbar-hide pt-1">
-            {variants.map((child) => (
-              <button
-                key={child.id}
-                onClick={() => onSwapToChild(item, child)}
-                className={`flex-shrink-0 px-3 py-1 rounded-full text-xs font-medium transition-colors ${
-                  item.preferred_product_id === child.id
-                    ? 'bg-brand-orange/80 text-white'
-                    : 'bg-gray-700/70 hover:bg-brand-orange/80 text-gray-200 hover:text-white'
-                }`}
-                title={`Buy this: ${child.name}`}
-              >
-                {child.name}
-              </button>
-            ))}
-          </div>
+      {open && (
+        <div className="pl-[60px] pr-3 pb-3 flex flex-wrap gap-2">
+          {/* Variants of a generic product to choose between */}
+          {!item.done && variants.map((child) => (
+            <button
+              key={child.id}
+              onClick={() => onSwapToChild(item, child)}
+              className={`btn-quiet min-h-11 px-3 py-1 text-[15px] text-left ${item.preferred_product_id === child.id ? 'ring-2 ring-inset ring-brand-orange' : ''}`}
+            >
+              {child.name}
+            </button>
+          ))}
+          {/* Pinned rows are excluded from cross-brand AI fulfilment. */}
+          {!isNote && (
+            <button
+              onClick={() => onTogglePin?.(item)}
+              aria-pressed={!!item.pinned}
+              title={item.pinned
+                ? 'Only this product ticks it off; other brands do not count'
+                : 'Any brand of the same type ticks this off'}
+              className={`btn-quiet min-h-11 px-3 py-1 text-[15px] flex items-center gap-2 ${item.pinned ? 'ring-2 ring-inset ring-brand-orange' : ''}`}
+            >
+              <Icon name="pin" size={19} /> Only this brand
+            </button>
+          )}
+          <button onClick={() => onDeleteItem(item)} className="btn-quiet min-h-11 px-3 py-1 text-[15px] text-danger flex items-center gap-2">
+            <Icon name="trash" size={19} /> Remove
+          </button>
         </div>
       )}
     </li>
@@ -3399,6 +3018,17 @@ function ShoppingListRow({
 // ---------------------------------------------------------------------------
 // App
 // ---------------------------------------------------------------------------
+// Full-screen state while the app cannot show the stock.
+function StatusScreen({ title, stopped = false, children }) {
+  return (
+    <div className="flex flex-col items-center justify-center min-h-screen px-6 text-center bg-gray-900" role="status">
+      {stopped ? <Pack name="box" height={120} className="grayscale" /> : <ScanArt />}
+      <h2 className="heading text-2xl mt-7 mb-2">{title}</h2>
+      {children}
+    </div>
+  );
+}
+
 export default function App() {
   const [storageReady, setStorageReady] = useState(false);
   const [storageChecking, setStorageChecking] = useState(true);
@@ -3458,6 +3088,8 @@ export default function App() {
   const [unitAbbrById, setUnitAbbrById] = useState(() => new Map());
   const [shoppingList, setShoppingList] = useState(() => cacheRead('shoppingList') || []);
   const [showShoppingList, setShowShoppingList] = useState(false);
+  const { docked, columns } = useLayout();
+  const shoppingVisible = showShoppingList || docked;
   const [shoppingBundles, setShoppingBundles] = useState([]);
   // Recent consume events (for Suositukset suggestions in shopping list).
   // Refreshed each time the shopping list overlay opens.
@@ -3620,7 +3252,7 @@ export default function App() {
   // most recently fully-consumed (stock=0) products that are NOT kept in stock,
   // shown as a "Suositukset" strip at the bottom of the shopping list.
   useEffect(() => {
-    if (!showShoppingList) return;
+    if (!shoppingVisible) return;
     let cancelled = false;
     axios
       .get(`${API_BASE}/history`, {
@@ -3666,9 +3298,9 @@ export default function App() {
         if (!cancelled) setShoppingBundles([]);
       });
     return () => { cancelled = true; };
-  }, [showShoppingList]);
+  }, [shoppingVisible]);
 
-  // ---- Near-expiry stock entries → ⏳ Use soon header badge + overlay -----
+  // ---- Near-expiry stock entries → Use soon badge + overlay -----
   // Single call to /stock/entries?expiring_within_days=N — as of HA-Storage 0.9.4
   // this filter has no lower bound, so already-expired lots are included.
   // Refetched on app load and whenever the stock content or the date changes
@@ -4172,7 +3804,7 @@ export default function App() {
               amount: pendingShop,
             });
             refreshShoppingList();
-            addToast(`🛒 ${name} added to shopping list`, 'success');
+            addToast(`${name} added to shopping list`, 'success');
           } catch (err) {
             addToast(
               err?.response?.data?.detail ?? 'Failed to add to shopping list.',
@@ -4460,7 +4092,7 @@ export default function App() {
         inventoryCountsRef.current[pid] = (inventoryCountsRef.current[pid] ?? 0) + units;
         inventoryNamesRef.current[pid] = name;
         setInventoryCounts({ ...inventoryCountsRef.current });
-        addToast(`📋 ${name}${units > 1 ? ` (+${units})` : ''} × ${inventoryCountsRef.current[pid]}`, 'success');
+        addToast(`${name}${units > 1 ? ` (+${units})` : ''} × ${inventoryCountsRef.current[pid]}`, 'success');
         pushRecent(setInventoryRecents, foundProduct);
       } else {
         try {
@@ -4595,7 +4227,7 @@ export default function App() {
           });
           refreshShoppingList();
           addToast(
-            `🛒 ${foundProduct.name ?? barcode} added to shopping list`,
+            `${foundProduct.name ?? barcode} added to shopping list`,
             'success',
           );
           if (continuous) pushRecent(setShoppingListRecents, foundProduct);
@@ -4684,7 +4316,7 @@ export default function App() {
           product_id: foundProduct.id,
           amount: 1,
         });
-        addToast(`➖ ${foundProduct.name ?? barcode} (−1)`, 'success');
+        addToast(`${foundProduct.name ?? barcode} (−1)`, 'success');
         pushRecent(setConsumeRecents, foundProduct);
         await refreshStock();
       } catch (err) {
@@ -4954,7 +4586,7 @@ export default function App() {
             : [normalized, ...next];
         });
         try { navigator.vibrate?.(30); } catch {}
-        addToast(`🛒 ${product.name ?? 'Product'} added to shopping list`, 'success');
+        addToast(`${product.name ?? 'Product'} added to shopping list`, 'success');
         return true;
       } catch (err) {
         setShoppingList((prev) =>
@@ -5036,7 +4668,7 @@ export default function App() {
       pendingMutations.current++;
       mutationSeq.current++;
       if (scraperAvailable) {
-        addToast(`🔎 Adding: ${name}…`, 'info');
+        addToast(`Adding: ${name}…`, 'info');
       }
       try {
         let createdProduct = null;
@@ -6201,223 +5833,162 @@ export default function App() {
   // ---- Render --------------------------------------------------------------
   if (storageChecking && !storageReady) {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-gray-900">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-500 mx-auto mb-4" />
-          <p className="text-gray-400">Waiting for Storage…</p>
-          {healthRetries > 3 && (
-            <p className="text-gray-500 text-xs mt-2">Attempt {healthRetries}…</p>
-          )}
-        </div>
-      </div>
+      <StatusScreen title="Waiting for Storage…">
+        {healthRetries > 3 && <p className="text-gray-400">Attempt {healthRetries}</p>}
+      </StatusScreen>
     );
   }
 
   if (!storageReady && !storageChecking) {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-gray-900">
-        <div className="text-center">
-          <p className="text-red-400 text-lg mb-2">⚠️ Storage unreachable</p>
-          <p className="text-gray-400 text-sm mb-4">
-            Could not connect after {healthRetries} attempts.
-          </p>
-          <button
-            onClick={() => window.location.reload()}
-            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm"
-          >
-            Retry
-          </button>
-        </div>
-      </div>
+      <StatusScreen stopped title="Storage unreachable">
+        <p className="text-gray-400">Could not connect after {healthRetries} attempts.</p>
+        <button onClick={() => window.location.reload()} className="btn-primary mt-5">Retry</button>
+      </StatusScreen>
     );
   }
 
   if (loading) {
-    return (
-      <div className="flex items-center justify-center min-h-screen bg-gray-900">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-emerald-500 mx-auto mb-4" />
-          <p className="text-gray-400">Loading stock…</p>
-        </div>
-      </div>
-    );
+    return <StatusScreen title="Loading stock…" />;
   }
 
   if (error) {
     return (
-      <div className="flex items-center justify-center min-h-screen bg-gray-900 px-4">
-        <div className="text-center max-w-md">
-          <div className="text-5xl mb-4" aria-hidden="true">⚠️</div>
-          <h2 className="text-xl font-semibold text-gray-100 mb-2">
-            Connection Error
-          </h2>
-          <p className="text-gray-400 mb-4">{error}</p>
-          <p className="text-sm text-gray-500">
-            Check your Storage URL in the add-on settings.
-          </p>
-          <button
-            onClick={() => window.location.reload()}
-            className="mt-4 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm"
-          >
-            Retry
-          </button>
-        </div>
-      </div>
+      <StatusScreen stopped title="Connection Error">
+        <p className="text-gray-300">{error}</p>
+        <p className="text-gray-400 mt-1">Check your Storage URL in the add-on settings.</p>
+        <button onClick={() => window.location.reload()} className="btn-primary mt-5">Retry</button>
+      </StatusScreen>
     );
   }
 
+  const page = showShoppingList && !docked ? 'shopping' : showUseSoon ? 'soon' : 'stock';
+  const goTo = (next) => {
+    setShowShoppingList(next === 'shopping');
+    setShowUseSoon(next === 'soon');
+    setSelectedProductId(null);
+  };
+  const urgentCount = (useSoonEntries || [])
+    .filter((e) => e.best_before_date && daysUntil(e.best_before_date) <= 2).length;
+  const locationTabs = [
+    { id: null, name: 'All', icon: 'shelf' },
+    ...[...activeLocations]
+      .sort((a, b) => (b.name ?? '').localeCompare(a.name ?? ''))
+      .map((loc) => ({ id: loc.id, name: loc.name, icon: locationIcon(loc.name) })),
+  ];
+  const groupOf = (gid) => (gid === '__ungrouped__'
+    ? { id: gid, name: 'Ungrouped' }
+    : groupMap[gid] ?? { id: gid, name: 'Unknown Group' });
+  // Dealt out in turn, so opening or closing a group never moves the others
+  // to another column.
+  const groupColumns = Array.from({ length: columns }, (_, c) =>
+    sortedGroupIds.filter((_, i) => i % columns === c));
+
   return (
-    <div className="min-h-screen bg-gray-900">
+    <div
+      className="min-h-screen bg-gray-900 md:pl-[196px]"
+      style={{ paddingRight: docked ? DOCK_PX : undefined }}
+    >
       <WhatsNewModal />
-      {/* ── Header ─────────────────────────────────────────────────────── */}
-      <header className="sticky top-0 z-10 bg-gray-800 text-white px-4 py-4 shadow-md border-b border-gray-700 flex items-center justify-between">
-        <h1 className="text-xl font-bold tracking-tight">🥫 Stock</h1>
-        <div className="flex items-center gap-2">
-          {(() => {
-            const urgent = (useSoonEntries || []).filter((e) => {
-              if (!e.best_before_date) return false;
-              return daysUntil(e.best_before_date) <= 2;
-            }).length;
-            if (urgent === 0 && (useSoonEntries || []).length === 0) return null;
-            return (
-              <button
-                onClick={() => setShowUseSoon(true)}
-                className="relative px-3 h-10 bg-gray-700 hover:bg-gray-600 active:bg-gray-500 rounded-full flex items-center gap-2 text-white text-sm font-semibold shadow transition-colors"
-                title="Use soon"
-                aria-label="Open Use soon"
-              >
-                <span aria-hidden="true">⏳</span>
-                <span className="hidden sm:inline">Use soon</span>
-                {urgent > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-red-600 text-[11px] font-bold flex items-center justify-center">
-                    {urgent > 99 ? '99+' : urgent}
-                  </span>
-                )}
-              </button>
-            );
-          })()}
-          <button
-            onClick={() => setShowShoppingList(true)}
-            className="relative px-3 h-10 bg-gray-700 hover:bg-gray-600 active:bg-gray-500 rounded-full flex items-center gap-2 text-white text-sm font-semibold shadow transition-colors"
-            title="Shopping list"
-            aria-label="Open shopping list"
-          >
-            <span aria-hidden="true">🛒</span>
-            <span className="hidden sm:inline">Shopping list</span>
-            {shoppingPendingCount > 0 && (
-              <span className="absolute -top-1 -right-1 min-w-[20px] h-5 px-1 rounded-full bg-brand-orange text-[11px] font-bold flex items-center justify-center">
-                {shoppingPendingCount > 99 ? '99+' : shoppingPendingCount}
-              </span>
-            )}
-          </button>
-          <button
-            onClick={() => setShowScanPicker(true)}
-            className="px-4 h-10 bg-brand-cobalt hover:bg-brand-cobalt-400 active:bg-brand-cobalt-600 rounded-full flex items-center gap-2 text-white text-sm font-semibold shadow-lg transition-colors"
-            title="Scan"
-            aria-label="Scan"
-          >
-            <span aria-hidden="true">📷</span>
-            <span>Scan</span>
-          </button>
-        </div>
-      </header>
+      <Navigation
+        page={page}
+        soonCount={urgentCount}
+        shoppingCount={shoppingPendingCount}
+        onStock={() => goTo('stock')}
+        onUseSoon={() => goTo('soon')}
+        onShopping={() => goTo('shopping')}
+        onScan={() => setShowScanPicker(true)}
+      />
 
-      {/* Offline banner — keeps showing cached data while the background poll
-          retries the Storage backend. Goes away automatically when sync recovers. */}
-      {disconnected && (
-        <div className="mx-4 mt-2 px-4 py-3 rounded-xl bg-amber-600/90 text-white text-sm font-medium flex items-center justify-between">
-          <span>📡 Offline — showing saved data</span>
-          <span className="text-xs opacity-80">Reconnecting…</span>
-        </div>
-      )}
+      <main
+        className="md:px-4"
+        style={{ paddingBottom: 'calc(var(--nav-h) + env(safe-area-inset-bottom) + 1.5rem)' }}
+      >
+        <header
+          className="px-4 md:px-0 pb-3 flex items-baseline gap-4"
+          style={{ paddingTop: 'calc(env(safe-area-inset-top) + 20px)' }}
+        >
+          <h1 className="heading text-[34px] leading-none">Stock</h1>
+          {stockValue > 0 && (
+            <p className="ml-auto md:ml-0 text-gray-400" title="Estimated stock value from the prices stored in Storage">
+              About {Math.round(stockValue)} €
+            </p>
+          )}
+        </header>
 
-      {/* ── Location tabs ─────────────────────────────────────────────── */}
-      {activeLocations.length > 0 && (
-        <nav className="sticky top-[60px] z-10 bg-gray-800 px-2 sm:px-4">
-          <div className="max-w-2xl mx-auto flex overflow-x-auto scrollbar-hide pt-2">
-            <button
-              onClick={() => handleTabClick(null)}
-              className={`tab-trapezoid flex-shrink-0 px-8 py-2 text-xs font-bold tracking-wider uppercase transition-colors ${
-                effectiveLocationId === null
-                  ? 'tab-active bg-brand-orange text-white'
-                  : 'bg-gray-700/70 text-gray-300 hover:bg-gray-600/80'
-              }`}
-            >
-              All
-            </button>
-            {activeLocations
-              .sort((a, b) => (b.name ?? '').localeCompare(a.name ?? ''))
-              .map((loc) => (
+        {/* Offline — keeps showing cached data while the background poll
+            retries the Storage backend. Goes away when sync recovers. */}
+        {disconnected && (
+          <p role="status" className="mx-4 md:mx-0 mb-3 px-4 py-3 rounded-2xl bg-group-teal text-white font-semibold flex items-center gap-3">
+            <Icon name="offline" />
+            <span>Offline, showing saved data. Reconnecting…</span>
+          </p>
+        )}
+
+        {activeLocations.length > 0 && (
+          <div className="sticky top-0 z-20 bg-gray-900 h-[60px] flex items-center gap-1 px-2.5 md:px-0 overflow-x-auto scrollbar-hide" role="group" aria-label="Location">
+            {locationTabs.map((tab) => {
+              const active = String(effectiveLocationId) === String(tab.id);
+              return (
                 <button
-                  key={loc.id}
-                  onClick={() => handleTabClick(loc.id)}
-                  className={`tab-trapezoid flex-shrink-0 px-8 py-2 text-xs font-bold tracking-wider uppercase transition-colors ${
-                    String(effectiveLocationId) === String(loc.id)
-                      ? 'tab-active bg-brand-orange text-white'
-                      : 'bg-gray-700/70 text-gray-300 hover:bg-gray-600/80'
+                  key={String(tab.id)}
+                  onClick={() => handleTabClick(tab.id)}
+                  aria-pressed={active}
+                  className={`flex-1 md:flex-none min-w-max h-11 px-3 md:px-4 rounded-xl flex items-center justify-center gap-1.5 text-[15px] font-semibold transition-colors ${
+                    active ? 'bg-gray-700 text-white' : 'text-gray-400 hover:text-white'
                   }`}
                 >
-                  {loc.name}
+                  <Icon name={tab.icon} size={19} />
+                  {tab.name}
                 </button>
-              ))}
-          </div>
-          {/* Green baseline */}
-          <div className="h-0.5 bg-brand-orange" />
-        </nav>
-      )}
-
-      {/* ── Main ───────────────────────────────────────────────────────── */}
-      <main className="max-w-2xl mx-auto pt-4 px-2 sm:px-4 space-y-2" style={{ paddingBottom: 'calc(env(safe-area-inset-bottom) + 1.5rem)' }}>
-        {stockValue > 0 && (
-          <div
-            className="text-right text-sm font-semibold text-gray-400"
-            title="Estimated stock value from the prices stored in Storage"
-          >
-            ~{Math.round(stockValue)}€
+              );
+            })}
           </div>
         )}
+
         {filteredStockItems.length === 0 ? (
-          <div className="text-center py-16 text-gray-500">
-            <p className="text-5xl mb-3" aria-hidden="true">📦</p>
-            <p className="text-lg">
-              {stockItems.length === 0
-                ? 'No items currently in stock.'
-                : 'No items in this location.'}
+          <div className="flex flex-col items-center text-center pt-16 px-6">
+            <Pack name="box" height={120} />
+            <p className="heading text-xl mt-5">
+              {stockItems.length === 0 ? 'Nothing in stock' : 'Nothing here'}
+            </p>
+            <p className="text-gray-400 mt-1">
+              {stockItems.length === 0 ? 'Scan your shopping to fill the shelves.' : 'This location has no products.'}
             </p>
           </div>
         ) : (
-          sortedGroupIds.map((gid) => {
-            const group =
-              gid === '__ungrouped__'
-                ? { id: '__ungrouped__', name: 'Ungrouped' }
-                : groupMap[gid] ?? { id: gid, name: 'Unknown Group' };
-            return (
-              <ProductGroup
-                key={gid}
-                group={group}
-                items={grouped[gid]}
-                unitAbbrById={unitAbbrById}
-                onConsume={handleConsume}
-                onAdd={handleAddFromList}
-                onOpen={handleOpenProduct}
-                onItemClick={handleItemClick}
-                forceOpen={allGroupsExpanded}
-                forceKey={groupExpandKey}
-                isFavorite={favoriteGroups.has(String(gid))}
-                onToggleFavorite={
-                  gid === '__ungrouped__'
-                    ? null
-                    : () => toggleFavoriteGroup(gid)
-                }
-              />
-            );
-          })
+          <div className="flex items-start gap-3">
+            {groupColumns.map((ids, c) => (
+              <div key={c} className="flex-1 min-w-0 space-y-2.5">
+                {ids.map((gid) => (
+                  <ProductGroup
+                    key={gid}
+                    group={groupOf(gid)}
+                    items={grouped[gid]}
+                    unitAbbrById={unitAbbrById}
+                    onConsume={handleConsume}
+                    onAdd={handleAddFromList}
+                    onOpen={handleOpenProduct}
+                    onItemClick={handleItemClick}
+                    forceOpen={allGroupsExpanded}
+                    forceKey={groupExpandKey}
+                    isFavorite={favoriteGroups.has(String(gid))}
+                    onToggleFavorite={gid === '__ungrouped__' ? null : () => toggleFavoriteGroup(gid)}
+                  />
+                ))}
+              </div>
+            ))}
+          </div>
         )}
       </main>
 
       {/* ── Product detail overlay ─────────────────────────────────── */}
       <ProductDetailOverlay
         item={selectedItem}
+        groupName={groupMap[selectedItem?.product?.product_group_id]?.name}
+        locationName={locations.find((l) => String(l.id) === String(selectedItem?.product?.location_id))?.name}
+        docked={docked}
+        onShoppingList={shoppingList.some((r) => !r.done && r.product_id === selectedItem?.product_id)}
         unitAbbrById={unitAbbrById}
         parentProduct={parentProduct}
         onClose={handleCloseOverlay}
@@ -6515,12 +6086,12 @@ export default function App() {
           onClose={handleConsumeClose}
           discoverQueueLength={discoverQueue.length}
           mode="continuous"
-          title="Consume — scan to remove 1"
+          title="Consume"
           recents={consumeRecents}
           onShowAllRecents={() => setShowRecentsSheet(true)}
           listOnly={hardwareScannerEnabled}
           onAdjustRecent={null}
-          waitingHint={hardwareScannerEnabled ? 'Waiting for product to consume — scan to remove 1' : null}
+          waitingHint={hardwareScannerEnabled ? 'Each scan takes one out of stock.' : null}
         />
       )}
 
@@ -6528,7 +6099,7 @@ export default function App() {
       {showRecentsSheet && (
         <SessionRecentsSheet
           recents={showInventoryScanner ? inventoryRecents : shoppingRecents}
-          title={showInventoryScanner ? 'Inventory — this session' : 'Scanned this session'}
+          title={showInventoryScanner ? 'Counted this session' : 'Scanned this session'}
           onClose={() => setShowRecentsSheet(false)}
           onAdjust={
             showInventoryScanner
@@ -6539,7 +6110,7 @@ export default function App() {
       )}
 
       {/* ── Shopping list overlay ──────────────────────────────────── */}
-      {showShoppingList && (
+      {(showShoppingList || docked) && (
         <ShoppingListOverlay
           list={shoppingList}
           products={allProducts}
@@ -6551,7 +6122,7 @@ export default function App() {
           stockByProduct={stockByProduct}
           bundles={shoppingBundles}
           onBundlePush={handleBundlePush}
-          onClose={() => setShowShoppingList(false)}
+          docked={docked}
           onToggleDone={handleToggleShoppingDone}
           onStep={handleStepShoppingItem}
           onDeleteItem={handleDeleteShoppingItem}
@@ -6576,11 +6147,9 @@ export default function App() {
           entries={useSoonEntries}
           products={allProducts}
           unitAbbrById={unitAbbrById}
-          onClose={() => setShowUseSoon(false)}
-          onPickProduct={(pid) => {
-            setShowUseSoon(false);
-            setSelectedProductId(pid);
-          }}
+          productGroups={productGroups}
+          docked={docked}
+          onPickProduct={handleItemClick}
         />
       )}
 
@@ -6622,7 +6191,10 @@ export default function App() {
       )}
 
       {/* ── Toasts ─────────────────────────────────────────────────────── */}
-      <Toasts toasts={toasts} />
+      <Toasts
+        toasts={toasts}
+        atTop={showScanner || showInventoryScanner || showShoppingListScanner || showConsumeScanner || showReceipt}
+      />
     </div>
   );
 }

@@ -1,3 +1,14 @@
+## 3.0.0
+
+- New look: every product group has its own colour and drawing, and drawn icons replace the emoji
+- Stock, Use soon, Shopping and Scan are always one tap away, at the bottom on a phone and on the left on a wide screen
+- On a desktop the shopping list stays open next to the stock, and a product opens in the same place
+- On a desktop, − and + appear when you point at a product
+- The shopping list says which store has the most of your list, and compares the stores with what each one is missing
+- New product view with larger − and + buttons; it says if the product is already on the shopping list
+- A product without a photo gets a drawing of its packaging
+- Messages with Undo no longer cover the buttons you are using
+
 ## 2.14.28
 
 - A scan right after ticking a checkbox in Suggestions or Recurring purchases is no longer lost

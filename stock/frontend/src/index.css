@@ -1,71 +1,100 @@
-@import './styles/design-tokens.css';
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-html, body {
-  background-color: #111827;
+/* Archivo, latin, weight and width axes in one file. */
+@font-face {
+  font-family: 'Archivo';
+  font-style: normal;
+  font-weight: 400 900;
+  font-stretch: 100% 125%;
+  font-display: swap;
+  src: url('/fonts/archivo.woff2') format('woff2');
 }
 
-/* Hide scrollbar for location tabs horizontal scroll */
+@layer base {
+  html, body {
+    background-color: theme('colors.gray.900');
+    color-scheme: dark;
+    scrollbar-width: thin;
+    scrollbar-color: theme('colors.gray.600') transparent;
+  }
+  * {
+    scrollbar-width: inherit;
+    scrollbar-color: inherit;
+  }
+  button, [role='button'], label {
+    -webkit-tap-highlight-color: transparent;
+  }
+  :focus-visible {
+    outline: 2px solid theme('colors.brand.orange');
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .heading {
+    font-stretch: 112%;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    line-height: 1.15;
+  }
+  .btn {
+    @apply min-h-12 px-4 py-2 rounded-2xl font-bold text-base text-center transition-colors disabled:opacity-40 disabled:pointer-events-none;
+  }
+  .btn-primary { @apply btn bg-brand-orange text-gray-900 hover:bg-brand-orange-400 active:bg-brand-orange-400; }
+  .btn-quiet { @apply btn bg-gray-700 text-white hover:bg-gray-600 active:bg-gray-600; }
+  .btn-text { @apply btn text-gray-400 hover:text-white; }
+  .icon-btn {
+    @apply w-11 h-11 flex-shrink-0 rounded-xl flex items-center justify-center transition-colors hover:bg-gray-700 active:bg-gray-700 disabled:opacity-40 disabled:pointer-events-none;
+  }
+  .field {
+    @apply h-12 px-4 rounded-xl bg-gray-900 text-white text-base placeholder:text-gray-400 outline-none focus:ring-2 focus:ring-brand-orange;
+  }
+  /* A page beside or above the navigation: phones keep the bottom bar free,
+     wider screens the rail, and the widest the docked shopping list. */
+  .page {
+    @apply fixed inset-x-0 top-0 z-30 bg-gray-900 flex flex-col md:left-[196px];
+    bottom: calc(var(--nav-h) + env(safe-area-inset-bottom));
+  }
+}
+
+:root { --nav-h: 72px; }
+@media (min-width: 768px) { :root { --nav-h: 0px; } }
+
 .scrollbar-hide {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
-.scrollbar-hide::-webkit-scrollbar {
-  display: none;
-}
+.scrollbar-hide::-webkit-scrollbar { display: none; }
 
-/* ── Trapezoidal location tabs ─────────────────────────────────────────── */
-.tab-trapezoid {
-  /* Trapezoid: top narrower than bottom, sides slant outward */
-  clip-path: polygon(12% 0%, 88% 0%, 100% 100%, 0% 100%);
-  /* Subtle top-corner rounding via border-radius (works inside clip area) */
-  border-radius: 6px 6px 0 0;
-  position: relative;
-  z-index: 1;
-  margin-left: -6px;
-  margin-right: -6px;
-}
-.tab-trapezoid:first-child {
-  margin-left: 0;
-}
-.tab-trapezoid:last-child {
-  margin-right: 0;
-}
-.tab-trapezoid.tab-active {
-  z-index: 2;
-}
+@keyframes toast-shrink { from { width: 100%; } to { width: 0%; } }
+@keyframes overlay-fade-in { from { opacity: 0; } }
+@keyframes sheet-up { from { transform: translateY(48px); opacity: 0; } }
+@keyframes panel-in { from { transform: translateX(48px); opacity: 0; } }
+@keyframes swipe-return { from { opacity: 0; transform: translateY(-4px) scale(0.97); } }
+@keyframes count-tick { from { transform: translateY(-45%); opacity: 0; } }
+@keyframes scan-line { from { transform: translateY(0); } to { transform: translateY(26px); } }
 
-@keyframes toast-shrink {
-  from { width: 100%; }
-  to { width: 0%; }
+.overlay-enter { animation: overlay-fade-in 0.18s ease-out; }
+/* A sheet keeps its buttons at the bottom: move the toasts out of their way */
+body:has([data-sheet]) .toast-stack {
+  top: calc(env(safe-area-inset-top) + 12px) !important;
+  bottom: auto !important;
 }
+.sheet-enter { animation: sheet-up 0.28s cubic-bezier(0.16, 1, 0.3, 1); }
+.panel-enter { animation: sheet-up 0.28s cubic-bezier(0.16, 1, 0.3, 1); }
+@media (min-width: 768px) { .panel-enter { animation-name: panel-in; } }
+.swipe-return { animation: swipe-return 0.3s ease-out; }
+.count-tick { display: inline-block; animation: count-tick 0.22s cubic-bezier(0.16, 1, 0.3, 1); }
+.scan-line { animation: scan-line 0.9s ease-in-out infinite alternate; }
 
-@keyframes overlay-fade-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
-}
-
-@keyframes overlay-card-slide-up {
-  from { opacity: 0; transform: translateY(24px) scale(0.97); }
-  to { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-.overlay-enter {
-  animation: overlay-fade-in 0.2s ease-out;
-}
-
-.overlay-card-enter {
-  animation: overlay-card-slide-up 0.25s ease-out;
-}
-
-/* ── Swipe gesture animations ──────────────────────────────────────────── */
-@keyframes swipe-return {
-  from { opacity: 0; transform: translateY(-4px) scale(0.97); }
-  to   { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-.swipe-return {
-  animation: swipe-return 0.3s ease-out;
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  /* This one is a countdown, not decoration. */
+  .toast-timer { animation-duration: 5s !important; }
 }

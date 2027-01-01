@@ -42,7 +42,7 @@ export function shownProduct(item, productById) {
 export function rowContext(item, rowProduct, shown) {
   const parts = [];
   if (shown && rowProduct && shown.id !== rowProduct.id) parts.push(rowProduct.name);
-  if (item?.note) parts.push(`📝 ${item.note}`);
+  if (item?.note) parts.push(item.note);
   return parts.join(' · ');
 }
 

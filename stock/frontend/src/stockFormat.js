@@ -23,11 +23,15 @@ export function qtyText(amount, product, unitAbbrById) {
   return whole ? String(Math.round(n)) : contentText(n, product, unitAbbrById) ?? fi(n, 2);
 }
 
+// Any part of a pack open counts as one opened pack.
+export function openedCount(amountOpened) {
+  return Math.ceil((Number(amountOpened) || 0) - 0.001);
+}
+
 // "2 in stock", "7 kpl in stock (1 opened)", "0,7 in stock".
 export function stockText(amount, amountOpened, product, unitAbbrById) {
   const qty = qtyText(amount, product, unitAbbrById);
-  // Any part of a pack open counts as one opened pack.
-  const opened = Math.ceil((Number(amountOpened) || 0) - 0.001);
+  const opened = openedCount(amountOpened);
   return opened > 0 ? `${qty} in stock (${opened} opened)` : `${qty} in stock`;
 }
 
