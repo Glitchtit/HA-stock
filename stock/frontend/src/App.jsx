@@ -8,7 +8,7 @@ import { receiptCommitLines, receiptCommitOutcome, receiptCommitErrorText } from
 import { apiErrorText, consumeScanErrorText } from './apiError.js';
 import { discoverAddsStock, discoverToast } from './discoverStock.js';
 import { aisleFor } from './aisles.js';
-import { submitNote, topProduct } from './quickAdd.js';
+import { enterAction, submitNote, topProduct } from './quickAdd.js';
 import { daysUntil } from './days.js';
 import { scraperProbeDelay } from './scraperProbe.js';
 import { stockSignature } from './useSoonSignature.js';
@@ -1714,6 +1714,7 @@ function ShoppingListOverlay({
   onAddByProduct,
   onAddByEan,
   onAddNote,
+  onScanCode,
   onSwapToChild,
   onTogglePin,
   onAcceptProposalItem,
@@ -2079,6 +2080,7 @@ function ShoppingListOverlay({
         onAddByProduct={onAddByProduct}
         onAddByEan={onAddByEan}
         onAddNote={onAddNote}
+        onScanCode={onScanCode}
       />
 
       {estimatedTotal > 0 && (
@@ -2836,6 +2838,7 @@ function ShoppingQuickAdd({
   onAddByProduct,
   onAddByEan,
   onAddNote,
+  onScanCode,
 }) {
   const [query, setQuery] = useState('');
   const [debounced, setDebounced] = useState('');
@@ -3033,14 +3036,22 @@ function ShoppingQuickAdd({
     inputRef.current?.focus();
   };
 
-  // Enter / Go adds the best product match, or the text as a note.
+  // Enter / Go adds the best product match, or the text as a note. With the
+  // hardware scanner on, a barcode it typed into this (focused) box is routed
+  // as a scan instead; the box lets go of focus so the next scan reaches the
+  // App-level scanner input.
   const handleKeyDown = (e) => {
     if (e.key !== 'Enter' || e.nativeEvent.isComposing || e.keyCode === 229) return;
     e.preventDefault();
     const text = query.trim();
     if (!text) return;
     const p = topProduct(text, products, fuzzyScore, NOTE_SENTINEL_NAME);
-    if (p) handleAddProduct(p);
+    const action = enterAction(text, { hardware: !!onScanCode, hasProduct: !!p });
+    if (action === 'scan') {
+      reset();
+      inputRef.current?.blur();
+      onScanCode(text);
+    } else if (action === 'product') handleAddProduct(p);
     else handleAddNote();
   };
 
@@ -6548,6 +6559,7 @@ export default function App() {
           onAddByProduct={handleAddProductToShoppingList}
           onAddByEan={handleAddEanToShoppingList}
           onAddNote={handleAddNoteToShoppingList}
+          onScanCode={hardwareScannerEnabled ? handleHardwareCode : undefined}
           onSwapToChild={handleSwapToChild}
           onTogglePin={handleTogglePin}
           onAcceptProposalItem={handleAcceptProposalItem}

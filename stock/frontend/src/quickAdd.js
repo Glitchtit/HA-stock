@@ -28,3 +28,13 @@ export function topProduct(text, products, score, noteName) {
   }
   return best;
 }
+
+// What Enter in the quick-add box does with `text`. With the hardware scanner
+// on, a barcode the scanner typed into the focused box (8-14 digits, which
+// covers EAN-8/13, UPC and the 8-digit control tags) is a scan: 'scan'.
+// Otherwise the best product match is added ('product') or, without one, the
+// text becomes a note ('note'). `hasProduct` says whether a match exists.
+export function enterAction(text, { hardware = false, hasProduct = false } = {}) {
+  if (hardware && /^\d{8,14}$/.test(text)) return 'scan';
+  return hasProduct ? 'product' : 'note';
+}
