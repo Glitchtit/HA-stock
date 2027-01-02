@@ -3104,6 +3104,8 @@ export default function App() {
   const [useSoonEntries, setUseSoonEntries] = useState([]);
   const [showUseSoon, setShowUseSoon] = useState(false);
   const [useSoonWrites, setUseSoonWrites] = useState(0);
+  // Bumped to reload the shopping suggestions while the list stays visible (docked).
+  const [suggestionsKey, setSuggestionsKey] = useState(0);
   // Receipt OCR modal state — opened from the Scan picker.
   const [showReceipt, setShowReceipt] = useState(false);
   // Favourite product groups — IDs stored as strings so __ungrouped__ and
@@ -3247,10 +3249,37 @@ export default function App() {
     return () => { cancelled = true; };
   }, [selectedItem?.product_id, selectedItem?.product?.parent_id]);
 
+  // ---- Near-expiry stock entries → Use soon badge + overlay -----
+  // Single call to /stock/entries?expiring_within_days=N — as of HA-Storage 0.9.4
+  // this filter has no lower bound, so already-expired lots are included.
+  // Refetched on app load and whenever the stock content or the date changes
+  // (useSoonKey) — that keeps the badge in sync after a consume or restock.
+  const fetchUseSoon = useCallback(async () => {
+    try {
+      const resp = await axios.get(`${API_BASE}/stock/entries`, {
+        params: { expiring_within_days: 14 },
+      });
+      setUseSoonEntries(Array.isArray(resp.data) ? resp.data : []);
+    } catch {
+      setUseSoonEntries([]);
+    }
+  }, []);
+
+  // Local date as YYYY-MM-DD (toISOString would be UTC).
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  const useSoonKey = useMemo(() => stockSignature(stockItems, today, useSoonWrites), [stockItems, today, useSoonWrites]);
+
+  useEffect(() => {
+    fetchUseSoon();
+  }, [fetchUseSoon, useSoonKey]);
+
   // ---- Recent consume history → Suositukset ---------------------------------
-  // Fetched whenever the shopping list overlay opens. Used to compute the 5
-  // most recently fully-consumed (stock=0) products that are NOT kept in stock,
-  // shown as a "Suositukset" strip at the bottom of the shopping list.
+  // Fetched when the shopping list becomes visible, when the page becomes visible
+  // again (suggestionsKey) and when the stock content or the date changes
+  // (useSoonKey). Used to compute the 5 most recently fully-consumed (stock=0)
+  // products that are NOT kept in stock, shown as a "Suositukset" strip at the
+  // bottom of the shopping list.
   useEffect(() => {
     if (!shoppingVisible) return;
     let cancelled = false;
@@ -3298,32 +3327,15 @@ export default function App() {
         if (!cancelled) setShoppingBundles([]);
       });
     return () => { cancelled = true; };
-  }, [shoppingVisible]);
-
-  // ---- Near-expiry stock entries → Use soon badge + overlay -----
-  // Single call to /stock/entries?expiring_within_days=N — as of HA-Storage 0.9.4
-  // this filter has no lower bound, so already-expired lots are included.
-  // Refetched on app load and whenever the stock content or the date changes
-  // (useSoonKey) — that keeps the badge in sync after a consume or restock.
-  const fetchUseSoon = useCallback(async () => {
-    try {
-      const resp = await axios.get(`${API_BASE}/stock/entries`, {
-        params: { expiring_within_days: 14 },
-      });
-      setUseSoonEntries(Array.isArray(resp.data) ? resp.data : []);
-    } catch {
-      setUseSoonEntries([]);
-    }
-  }, []);
-
-  // Local date as YYYY-MM-DD (toISOString would be UTC).
-  const now = new Date();
-  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-  const useSoonKey = useMemo(() => stockSignature(stockItems, today, useSoonWrites), [stockItems, today, useSoonWrites]);
+  }, [shoppingVisible, suggestionsKey, useSoonKey]);
 
   useEffect(() => {
-    fetchUseSoon();
-  }, [fetchUseSoon, useSoonKey]);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') setSuggestionsKey((k) => k + 1);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, []);
 
   // Compute Suositukset: walk consume history newest-first, pick first 5
   // unique products that:
@@ -5864,6 +5876,7 @@ export default function App() {
 
   const page = showShoppingList && !docked ? 'shopping' : showUseSoon ? 'soon' : 'stock';
   const goTo = (next) => {
+    if (next === 'shopping') setSuggestionsKey((k) => k + 1);
     setShowShoppingList(next === 'shopping');
     setShowUseSoon(next === 'soon');
     setSelectedProductId(null);
