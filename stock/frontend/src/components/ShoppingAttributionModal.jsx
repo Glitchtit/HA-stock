@@ -93,8 +93,8 @@ export default function ShoppingAttributionModal({
   // scanning within the last hour (server-defined window), divert to a
   // confirmation step before firing the attribution POSTs. A failed
   // lookup never blocks: we proceed to submit and let the user move on.
-  const checkAndSubmit = async () => {
-    const uniquePersons = Array.from(new Set([...shoppers, ...scanners]));
+  const checkAndSubmit = async (finalShoppers, finalScanners) => {
+    const uniquePersons = Array.from(new Set([...finalShoppers, ...finalScanners]));
     if (uniquePersons.length === 0) {
       onClose?.();
       return;
@@ -122,22 +122,24 @@ export default function ShoppingAttributionModal({
         }
       }
       if (hits.length === 0) {
-        await submit();
+        await submit(finalShoppers, finalScanners);
       } else {
         setRecentHits(hits);
         setStep(STEP_CONFIRM_DUPES);
       }
     } catch {
       // Defensive — Promise.all above already swallows individual failures.
-      await submit();
+      await submit(finalShoppers, finalScanners);
     }
   };
 
-  const submit = async () => {
+  // Takes the lists explicitly: the Skip button clears the picks state and
+  // immediately submits, and React state would still be stale here.
+  const submit = async (finalShoppers, finalScanners) => {
     setStep(STEP_SUBMITTING);
     const calls = [];
-    const suppressFollowup = scanners.length > 0;
-    for (const p of shoppers) {
+    const suppressFollowup = finalScanners.length > 0;
+    for (const p of finalShoppers) {
       calls.push({
         role: 'shopping',
         person: p,
@@ -149,7 +151,7 @@ export default function ShoppingAttributionModal({
         }),
       });
     }
-    for (const p of scanners) {
+    for (const p of finalScanners) {
       calls.push({
         role: 'scanning',
         person: p,
@@ -175,8 +177,8 @@ export default function ShoppingAttributionModal({
 
     if (failures.length === 0) {
       const parts = [];
-      if (shoppers.length) parts.push(`${shoppers.length} shopper(s)`);
-      if (scanners.length) parts.push(`${scanners.length} scanner(s)`);
+      if (finalShoppers.length) parts.push(`${finalShoppers.length} shopper(s)`);
+      if (finalScanners.length) parts.push(`${finalScanners.length} scanner(s)`);
       onToast?.(
         `Credited ${parts.join(', ')}. Level-ups will appear in Chores.`,
         'success',
@@ -230,7 +232,7 @@ export default function ShoppingAttributionModal({
           ))}
         </ul>
         <div className="mt-5 flex flex-col gap-2">
-          <button type="button" className="btn-primary" onClick={() => submit()}>Yes, continue</button>
+          <button type="button" className="btn-primary" onClick={() => submit(shoppers, scanners)}>Yes, continue</button>
           <button type="button" className="btn-quiet" onClick={() => { setRecentHits([]); setStep(STEP_SCANNERS); }}>Back</button>
         </div>
       </Sheet>
@@ -254,7 +256,7 @@ export default function ShoppingAttributionModal({
   const isShoppers = step === STEP_SHOPPERS;
   const picks = isShoppers ? shoppers : scanners;
   const setPicks = isShoppers ? setShoppers : setScanners;
-  const next = () => (isShoppers ? setStep(STEP_SCANNERS) : checkAndSubmit());
+  const next = (currentPicks) => (isShoppers ? setStep(STEP_SCANNERS) : checkAndSubmit(shoppers, currentPicks));
 
   return (
     <Sheet title={isShoppers ? 'Who did the shopping?' : 'Who did the scanning?'} onClose={onClose}>
@@ -283,8 +285,8 @@ export default function ShoppingAttributionModal({
         })}
       </ul>
       <div className="mt-5 flex flex-col gap-2">
-        <button type="button" className="btn-primary" onClick={next}>{isShoppers ? 'Next' : 'Done'}</button>
-        <button type="button" className="btn-quiet" onClick={() => { setPicks([]); next(); }}>Skip this role</button>
+        <button type="button" className="btn-primary" onClick={() => next(picks)}>{isShoppers ? 'Next' : 'Done'}</button>
+        <button type="button" className="btn-quiet" onClick={() => { setPicks([]); next([]); }}>Skip this role</button>
         <button
           type="button"
           className="btn-text"
